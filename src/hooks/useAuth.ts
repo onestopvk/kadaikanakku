@@ -1,6 +1,12 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { ShopType, UserAccount } from '../types/shop';
-import { apiRequest, apiUrl, emitUpstashError, uiLog } from '../utils/api';
+import {
+  apiRequest,
+  apiUrl,
+  emitUpstashError,
+  subscribeSessionExpired,
+  uiLog,
+} from '../utils/api';
 
 export interface LoginResult {
   ok: boolean;
@@ -48,6 +54,15 @@ export function useAuth() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    return subscribeSessionExpired((msg) => {
+      uiLog('warn', 'auth', 'Active session expired; returning to sign-in', { error: msg });
+      setToken(null);
+      setUser(null);
+      setError(msg || 'Session expired. Please sign in again.');
+    });
   }, []);
 
   const signupShopAdmin = useCallback(

@@ -49,6 +49,26 @@ export function subscribeUpstashErrors(listener: UpstashErrorListener): () => vo
   };
 }
 
+type SessionExpiredListener = (message: string) => void;
+const sessionExpiredListeners = new Set<SessionExpiredListener>();
+
+export function subscribeSessionExpired(listener: SessionExpiredListener): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
+function emitSessionExpired(message: string): void {
+  for (const listener of sessionExpiredListeners) {
+    try {
+      listener(message);
+    } catch {
+      // ignore listener error
+    }
+  }
+}
+
 export function emitUpstashError(message: string, detail?: { operation?: string; status?: number }): void {
   const cleanMsg = message.trim() || 'Upstash cloud sync error';
   const now = Date.now();
@@ -134,6 +154,9 @@ export async function apiRequest<T>(
       error: message,
       upstashError: upstashErrorHeader || undefined,
     });
+    if (res.status === 401 && options.adminToken && path !== '/api/auth/logout') {
+      emitSessionExpired(message);
+    }
     if (!upstashErrorHeader && path.startsWith('/api/sync/') && res.status >= 500) {
       emitUpstashError(`Upstash error: ${message}`, {
         operation: path,

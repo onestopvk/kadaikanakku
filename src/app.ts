@@ -323,9 +323,26 @@ function getEnvSuperAdmin(
   return { email, password, format };
 }
 
-function getSessionSecret(c: AppContext): string {
+async function getSessionSecret(c: AppContext): Promise<string> {
   const configured = getEnv(c, 'ADMIN_SESSION_SECRET')?.trim();
   if (configured) return configured;
+
+  // Derive a deterministic, cross-isolate 256-bit signing key from configured server-only secrets
+  // so Cloudflare Worker cold starts and Vite dev reloads do not invalidate active sessions.
+  const seedParts = [
+    getEnv(c, 'SUPER_ADMIN_PASSWORD')?.trim() || '',
+    getEnv(c, 'UPSTASH_VECTOR_REST_TOKEN')?.trim() || '',
+    getEnv(c, 'SUPER_ADMIN_EMAIL')?.trim().toLowerCase() || '',
+  ].filter(Boolean);
+
+  if (seedParts.length > 0) {
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      encoder.encode(`kadai-kanakku:session-key:v1|${seedParts.join('|')}`)
+    );
+    return bytesToHex(new Uint8Array(digest));
+  }
+
   if (!fallbackSessionSecret) {
     fallbackSessionSecret = randomHex(32);
   }
@@ -435,7 +452,7 @@ async function issueSessionToken(
     jti: randomHex(12),
   });
   const payload = bytesToBase64Url(encoder.encode(payloadJson));
-  const sig = await hmacSignBase64Url(getSessionSecret(c), payload);
+  const sig = await hmacSignBase64Url(await getSessionSecret(c), payload);
   const token = `${payload}.${sig}`;
   setSessionCookie(c, token);
   return token;
@@ -449,13 +466,13 @@ async function verifySessionToken(
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
-  const expectedSig = await hmacSignBase64Url(getSessionSecret(c), payload);
+  const expectedSig = await hmacSignBase64Url(await getSessionSecret(c), payload);
   const sigBytes = encoder.encode(sig);
   const expectedBytes = encoder.encode(expectedSig);
   if (!constantTimeBytesEqual(sigBytes, expectedBytes)) {
     logEvent('warn', 'auth.token_invalid_signature', {
       path: c.req.path,
-      usingEphemeralFallbackSecret: !Boolean(getEnv(c, 'ADMIN_SESSION_SECRET')?.trim()),
+      usingExplicitSessionSecret: Boolean(getEnv(c, 'ADMIN_SESSION_SECRET')?.trim()),
     });
     return null;
   }
@@ -1599,11 +1616,14 @@ app.post('/api/auth/change-password', async (c) => {
 // ===========================================================================
 
 app.get('/api/shop/staff', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || (claims.role !== 'shop_admin' && claims.role !== 'super_admin')) {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'shop_admin' && claims.role !== 'super_admin') {
     return c.json({ error: 'Shop Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const staff = Array.from(usersById.values())
     .filter((u) => u.role === 'staff' && (claims.role === 'super_admin' || u.shopId === claims.shopId))
@@ -1614,11 +1634,14 @@ app.get('/api/shop/staff', async (c) => {
 });
 
 app.post('/api/shop/staff', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || (claims.role !== 'shop_admin' && claims.role !== 'super_admin')) {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'shop_admin' && claims.role !== 'super_admin') {
     return c.json({ error: 'Shop Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const body = await readJsonBody(c);
   const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -1689,11 +1712,14 @@ app.post('/api/shop/staff', async (c) => {
 });
 
 app.post('/api/shop/staff/:id/otp', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || (claims.role !== 'shop_admin' && claims.role !== 'super_admin')) {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'shop_admin' && claims.role !== 'super_admin') {
     return c.json({ error: 'Shop Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const staffId = String(c.req.param('id') || '').trim();
   const target = usersById.get(staffId);
@@ -1730,11 +1756,14 @@ app.post('/api/shop/staff/:id/otp', async (c) => {
 });
 
 app.delete('/api/shop/staff/:id', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || (claims.role !== 'shop_admin' && claims.role !== 'super_admin')) {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'shop_admin' && claims.role !== 'super_admin') {
     return c.json({ error: 'Shop Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const staffId = String(c.req.param('id') || '').trim();
   const target = usersById.get(staffId);
@@ -1755,11 +1784,14 @@ app.delete('/api/shop/staff/:id', async (c) => {
 // ===========================================================================
 
 app.get('/api/superadmin/overview', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const all = Array.from(usersById.values()).sort((a, b) => b.createdAt - a.createdAt);
   const shopAdmins = all.filter((u) => u.role === 'shop_admin').map(toPublicUser);
@@ -1773,11 +1805,14 @@ app.get('/api/superadmin/overview', async (c) => {
 });
 
 app.post('/api/superadmin/users/:id/otp', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const userId = String(c.req.param('id') || '').trim();
   const target = usersById.get(userId);
@@ -1811,11 +1846,14 @@ app.post('/api/superadmin/users/:id/otp', async (c) => {
 });
 
 app.delete('/api/superadmin/users/:id', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const userId = String(c.req.param('id') || '').trim();
   const target = usersById.get(userId);
@@ -1838,11 +1876,14 @@ app.delete('/api/superadmin/users/:id', async (c) => {
 });
 
 app.patch('/api/superadmin/users/:id', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const userId = String(c.req.param('id') || '').trim();
   const target = usersById.get(userId);
@@ -1901,11 +1942,14 @@ app.get('/api/presets', async (c) => {
 });
 
 app.post('/api/superadmin/presets/reset', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   seedBuiltInPresets();
   for (const id of BUILTIN_PRESET_IDS) {
@@ -1918,11 +1962,14 @@ app.post('/api/superadmin/presets/reset', async (c) => {
 });
 
 app.put('/api/superadmin/presets/:type', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const rawType = String(c.req.param('type') || '');
   const body = await readJsonBody(c);
@@ -1937,11 +1984,14 @@ app.put('/api/superadmin/presets/:type', async (c) => {
 });
 
 app.delete('/api/superadmin/presets/:type', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const type = String(c.req.param('type') || '').trim().toLowerCase();
   if (!presetsByType.has(type)) {
@@ -2764,11 +2814,14 @@ function isOrphanRecord(
 }
 
 app.get('/api/superadmin/upstash/metrics', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const activeNamespace = getVectorNamespace(c);
   const selectedNamespace = sanitizeNamespaceParam(c.req.query('namespace'), activeNamespace);
@@ -3047,11 +3100,14 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
 });
 
 app.get('/api/superadmin/upstash/records', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const activeNamespace = getVectorNamespace(c);
   const namespace = sanitizeNamespaceParam(c.req.query('namespace'), activeNamespace);
@@ -3263,11 +3319,14 @@ app.get('/api/superadmin/upstash/records', async (c) => {
 });
 
 app.post('/api/superadmin/upstash/orphans/delete', async (c) => {
-  await ensureCloudAuthLoaded(c);
   const claims = await verifySessionToken(c, extractBearerToken(c));
-  if (!claims || claims.role !== 'super_admin') {
+  if (!claims) {
+    return c.json({ error: 'Session expired. Please sign in again.' }, 401);
+  }
+  if (claims.role !== 'super_admin') {
     return c.json({ error: 'Super Admin access required.' }, 403);
   }
+  await ensureCloudAuthLoaded(c);
 
   const index = getVectorIndex(c);
   if (!index) {
