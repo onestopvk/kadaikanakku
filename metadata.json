@@ -1,0 +1,6 @@
+{
+  "name": "Kadai Kanakku (கடை கணக்கு)",
+  "description": "Mobile-first Tamil & English shop billing, expense & income ledger with shop-type presets, Admin product/price manager, and Upstash Vector cloud backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

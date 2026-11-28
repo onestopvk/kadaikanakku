@@ -1,0 +1,923 @@
+import React, { useState, useMemo, useRef } from 'react';
+import {
+  ShieldCheck,
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  Cloud,
+  CloudUpload,
+  CloudDownload,
+  Download,
+  Upload,
+  Check,
+  Store,
+  KeyRound,
+  RefreshCw,
+  HardDrive,
+} from 'lucide-react';
+import type {
+  Language,
+  MenuItem,
+  PaymentMode,
+  ProductCategory,
+  ShopPresetTemplate,
+  ShopProfile,
+  ShopType,
+  SyncStatusInfo,
+  UserAccount,
+  ShopContact,
+} from '../types/shop';
+import type { ContactInput } from '../hooks/useImportantContacts';
+import { formatInr, getText } from '../data/i18n';
+import { ProductEditorModal } from './SheetsAndModals';
+import { ShopStaffPanel } from './ShopStaffPanel';
+import { ContactsView } from './ContactsView';
+import { DefaultScreenCard } from './DefaultScreenCard';
+import type { DefaultScreenId } from '../hooks/useDefaultScreen';
+
+interface ShopAdminViewProps {
+  lang: Language;
+  user: UserAccount;
+  token: string | null;
+  profile: ShopProfile;
+  products: MenuItem[];
+  categories: ProductCategory[];
+  presetsList: ShopPresetTemplate[];
+  presetsMap: Record<string, ShopPresetTemplate>;
+  syncInfo: SyncStatusInfo;
+  syncBusy: boolean;
+  syncMessage: string | null;
+  lastSyncedAt: number | null;
+  pendingSyncCount: number;
+  onAddProduct: (data: { nameTa: string; nameEn: string; price: number; category: string }) => void;
+  onUpdateProduct: (
+    productId: string,
+    patch: Partial<Pick<MenuItem, 'nameTa' | 'nameEn' | 'price' | 'category'>>
+  ) => void;
+  onDeleteProduct: (productId: string) => void;
+  onUpdateProfile: (
+    patch: Partial<Pick<ShopProfile, 'shopNameTa' | 'shopNameEn' | 'defaultPaymentMode' | 'autoSync'>>
+  ) => void;
+  onApplyPreset: (shopType: ShopType, mode: 'replace' | 'append') => void;
+  onBackupToCloud: () => Promise<{ ok: boolean; message: string }>;
+  onRestoreFromCloud: () => Promise<{ ok: boolean; message: string }>;
+  onRefreshSyncStatus: () => Promise<SyncStatusInfo | null>;
+  onExportJson: () => string;
+  onImportJson: (text: string) => { ok: boolean; error?: string };
+  onChangePassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  contacts: ShopContact[];
+  onAddContact: (input: ContactInput) => ShopContact | null;
+  onUpdateContact: (id: string, patch: Partial<ContactInput>) => void;
+  onToggleContactPin: (id: string) => void;
+  onDeleteContact: (id: string) => void;
+  localTodosCount: number;
+  onOpenLocalBackup: () => void;
+  defaultScreen: DefaultScreenId;
+  onChangeDefaultScreen: (screen: DefaultScreenId) => void;
+  onNotify: (msg: string) => void;
+}
+
+type AdminSection = 'products' | 'staff' | 'contacts' | 'presets' | 'sync';
+
+export function ShopAdminView({
+  lang,
+  user,
+  token,
+  profile,
+  products,
+  categories,
+  presetsList,
+  presetsMap,
+  syncInfo,
+  syncBusy,
+  syncMessage,
+  lastSyncedAt,
+  pendingSyncCount,
+  onAddProduct,
+  onUpdateProduct,
+  onDeleteProduct,
+  onUpdateProfile,
+  onApplyPreset,
+  onBackupToCloud,
+  onRestoreFromCloud,
+  onRefreshSyncStatus,
+  onExportJson,
+  onImportJson,
+  onChangePassword,
+  contacts,
+  onAddContact,
+  onUpdateContact,
+  onToggleContactPin,
+  onDeleteContact,
+  localTodosCount,
+  onOpenLocalBackup,
+  defaultScreen,
+  onChangeDefaultScreen,
+  onNotify,
+}: ShopAdminViewProps) {
+  const t = getText(lang);
+
+  const [section, setSection] = useState<AdminSection>('products');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterCat, setFilterCat] = useState<string>('all');
+  const [editingProduct, setEditingProduct] = useState<MenuItem | null>(null);
+  const [addingProduct, setAddingProduct] = useState(false);
+  const [inlinePriceDrafts, setInlinePriceDrafts] = useState<Record<string, string>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const [pendingPreset, setPendingPreset] = useState<ShopType | null>(null);
+  const [shopNameTa, setShopNameTa] = useState(profile.shopNameTa);
+  const [shopNameEn, setShopNameEn] = useState(profile.shopNameEn);
+
+  // Change password state
+  const [curPass, setCurPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [passMsg, setPassMsg] = useState<string | null>(null);
+  const [passBusy, setPassBusy] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    setShopNameTa(profile.shopNameTa);
+    setShopNameEn(profile.shopNameEn);
+  }, [profile.shopNameTa, profile.shopNameEn]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      if (filterCat !== 'all' && p.category !== filterCat) return false;
+      if (!q) return true;
+      return (
+        p.nameTa.toLowerCase().includes(q) ||
+        p.nameEn.toLowerCase().includes(q) ||
+        String(p.price).includes(q)
+      );
+    });
+  }, [products, searchQuery, filterCat]);
+
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of categories) {
+      map.set(c.id, lang === 'ta' ? c.nameTa : c.nameEn);
+    }
+    return map;
+  }, [categories, lang]);
+
+  const handleQuickPriceCommit = (item: MenuItem) => {
+    const raw = inlinePriceDrafts[item.id];
+    if (raw === undefined) return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed !== item.price) {
+      onUpdateProduct(item.id, { price: Math.round(parsed) });
+      onNotify(
+        lang === 'ta'
+          ? `${item.nameTa} விலை ${formatInr(Math.round(parsed))} என மாற்றப்பட்டது`
+          : `Updated ${item.nameEn} price to ${formatInr(Math.round(parsed))}`
+      );
+    }
+    setInlinePriceDrafts((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+  };
+
+  const handleSaveShopNames = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateProfile({
+      shopNameTa: shopNameTa.trim() || profile.shopNameTa,
+      shopNameEn: shopNameEn.trim() || profile.shopNameEn,
+    });
+    onNotify(lang === 'ta' ? 'கடை பெயர் சேமிக்கப்பட்டது' : 'Shop name updated');
+  };
+
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassMsg(null);
+    if (newPass.trim().length < 6) {
+      setPassMsg(lang === 'ta' ? 'குறைந்தது 6 எழுத்துகள் தேவை' : 'Use at least 6 characters');
+      return;
+    }
+    setPassBusy(true);
+    const res = await onChangePassword(curPass, newPass);
+    setPassBusy(false);
+    if (res.ok) {
+      setCurPass('');
+      setNewPass('');
+      setPassMsg(lang === 'ta' ? 'கடவுச்சொல் மாற்றப்பட்டது' : 'Password updated');
+    } else {
+      setPassMsg(res.error || 'Failed to update password');
+    }
+  };
+
+  const handleDownloadJson = () => {
+    const content = onExportJson();
+    const blob = new Blob([content], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kadai-kanakku-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify(lang === 'ta' ? 'JSON பேக்கப் பதிவிறக்கப்பட்டது' : 'JSON backup downloaded');
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const res = onImportJson(text);
+      if (res.ok) {
+        onNotify(lang === 'ta' ? 'பேக்கப் மீட்டெடுக்கப்பட்டது' : 'Backup restored successfully');
+      } else {
+        onNotify(res.error || 'Import failed');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Shop Admin Header Strip */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-slate-900">{t.adminTitle}</h2>
+            <p className="text-xs text-slate-500 truncate">
+              {user.name} · {user.email} · {products.length} {t.items}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Sub-Navigation Tabs */}
+      <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl overflow-x-auto no-scrollbar">
+        {(
+          [
+            { id: 'products', label: lang === 'ta' ? 'பொருட்கள் & விலை' : 'Products' },
+            { id: 'staff', label: t.staffOtpTab },
+            { id: 'contacts', label: t.contactsTitle },
+            { id: 'presets', label: lang === 'ta' ? 'கடை & அமைப்பு' : 'Shop & Settings' },
+            { id: 'sync', label: lang === 'ta' ? 'சின்க் & பேக்கப்' : 'Sync & Backup' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setSection(tab.id)}
+            className={`flex-1 min-h-[42px] px-3 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              section === tab.id
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB: STAFF & OTP MANAGEMENT */}
+      {section === 'staff' && (
+        <ShopStaffPanel
+          lang={lang}
+          shopName={lang === 'ta' ? profile.shopNameTa : profile.shopNameEn}
+          token={token}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB: IMPORTANT CONTACTS (LOCAL DEVICE STORAGE) */}
+      {section === 'contacts' && (
+        <ContactsView
+          lang={lang}
+          contacts={contacts}
+          onAddContact={onAddContact}
+          onUpdateContact={onUpdateContact}
+          onTogglePin={onToggleContactPin}
+          onDeleteContact={onDeleteContact}
+          onOpenLocalBackup={onOpenLocalBackup}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB: LOCAL PRODUCT CATALOG */}
+      {section === 'products' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchProducts}
+                className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAddingProduct(true)}
+              className="min-h-[46px] px-4 rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t.addProduct}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setFilterCat('all')}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
+                filterCat === 'all'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-600'
+              }`}
+            >
+              {t.all} ({products.length})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setFilterCat(cat.id)}
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
+                  filterCat === cat.id
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-slate-200 text-slate-600'
+                }`}
+              >
+                {lang === 'ta' ? cat.nameTa : cat.nameEn}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            {filteredProducts.length === 0 ? (
+              <div className="py-10 px-4 text-center">
+                <p className="text-sm font-medium text-slate-600">{t.noProductsInCat}</p>
+                <button
+                  type="button"
+                  onClick={() => setAddingProduct(true)}
+                  className="mt-3 min-h-[44px] px-4 rounded-xl bg-[#0D6E52] text-white text-sm font-semibold inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t.addProduct}</span>
+                </button>
+              </div>
+            ) : (
+              filteredProducts.map((item) => {
+                const draft = inlinePriceDrafts[item.id];
+                const isConfirmingDel = confirmDeleteId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {item.nameTa}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                        {item.nameEn !== item.nameTa ? `${item.nameEn} · ` : ''}
+                        {categoryNameMap.get(item.category) || item.category}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2">
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs font-mono text-slate-400">₹</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={100000}
+                          aria-label={`${item.nameEn} price`}
+                          value={draft !== undefined ? draft : String(item.price)}
+                          onChange={(e) =>
+                            setInlinePriceDrafts((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          onBlur={() => handleQuickPriceCommit(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          className="w-20 min-h-[40px] px-2.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white font-mono tabular-nums text-sm font-bold text-slate-900 text-right focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                        />
+                        {draft !== undefined && Number(draft) !== item.price && (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleQuickPriceCommit(item)}
+                            aria-label={t.save}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#0D6E52] text-white"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      {isConfirmingDel ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                          >
+                            {t.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteProduct(item.id);
+                              setConfirmDeleteId(null);
+                              onNotify(
+                                lang === 'ta'
+                                  ? `${item.nameTa} நீக்கப்பட்டது`
+                                  : `Deleted ${item.nameEn}`
+                              );
+                            }}
+                            className="min-h-[40px] px-3 rounded-lg bg-rose-700 text-white text-xs font-semibold"
+                          >
+                            {t.delete}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingProduct(item)}
+                            aria-label={t.editProduct}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            aria-label={t.deleteProduct}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 text-rose-700 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SHOP TYPE PRESETS, SHOP PROFILE & PASSWORD */}
+      {section === 'presets' && (
+        <div className="grid lg:grid-cols-2 gap-4 items-start">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center gap-2">
+              <Store className="w-4 h-4 text-[#0D6E52]" />
+              <h3 className="text-base font-semibold text-slate-900">{t.shopPresetsSection}</h3>
+            </div>
+            <p className="text-xs text-slate-500">
+              {lang === 'ta'
+                ? 'கடை வகையைத் தேர்வு செய்தால் அதற்கான பொருட்கள் மற்றும் செலவு வகைகள் தானாக ஏற்றப்படும்.'
+                : 'Choose a shop type to preload tailored products and expense categories.'}
+            </p>
+
+            <div className="space-y-2">
+              {presetsList.map((preset) => {
+                const active = profile.shopType === preset.type;
+                return (
+                  <button
+                    key={preset.type}
+                    type="button"
+                    onClick={() => setPendingPreset(preset.type)}
+                    className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 ${
+                      active
+                        ? 'bg-emerald-50/70 border-[#0D6E52]'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {lang === 'ta' ? preset.labelTa : preset.labelEn}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {lang === 'ta' ? preset.subtitleTa : preset.subtitleEn} ·{' '}
+                        <span className="font-mono tabular-nums">{preset.products.length}</span>{' '}
+                        {t.items}
+                      </p>
+                    </div>
+                    {active && <Check className="w-4 h-4 text-[#0D6E52] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <DefaultScreenCard
+              lang={lang}
+              role={user.role}
+              value={defaultScreen}
+              onChange={onChangeDefaultScreen}
+              onNotify={onNotify}
+            />
+
+            <form
+              onSubmit={handleSaveShopNames}
+              className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4"
+            >
+              <h3 className="text-base font-semibold text-slate-900">
+                {lang === 'ta' ? 'கடை விவரங்கள்' : 'Shop Details'}
+              </h3>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                  {t.shopNameTaLabel}
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={shopNameTa}
+                  onChange={(e) => setShopNameTa(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                  {t.shopNameEnLabel}
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={shopNameEn}
+                  onChange={(e) => setShopNameEn(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                  {t.defaultPaymentLabel}
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+                  {(['cash', 'upi'] as PaymentMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => onUpdateProfile({ defaultPaymentMode: mode })}
+                      className={`min-h-[40px] rounded-lg text-xs font-semibold ${
+                        profile.defaultPaymentMode === mode
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      {mode === 'cash' ? t.cash : t.upi}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
+              >
+                {t.save}
+              </button>
+            </form>
+
+            {user.role !== 'super_admin' && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-slate-700" />
+                  <h3 className="text-base font-semibold text-slate-900">
+                    {t.changePasswordTitle}
+                  </h3>
+                </div>
+
+                <form onSubmit={handlePasswordUpdate} className="space-y-3">
+                  <input
+                    type="password"
+                    required
+                    value={curPass}
+                    onChange={(e) => setCurPass(e.target.value)}
+                    placeholder={t.currentPasswordLabel}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPass}
+                    onChange={(e) => setNewPass(e.target.value)}
+                    placeholder={t.newPasswordLabel}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  {passMsg && <p className="text-xs font-medium text-slate-700">{passMsg}</p>}
+                  <button
+                    type="submit"
+                    disabled={passBusy}
+                    className="min-h-[42px] px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-sm font-semibold text-slate-800 disabled:opacity-50"
+                  >
+                    {passBusy ? '...' : t.updatePasswordBtn}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: UPSTASH VECTOR CLOUD SYNC & OFFLINE JSON BACKUP */}
+      {section === 'sync' && (
+        <div className="grid lg:grid-cols-2 gap-4 items-start">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Cloud className="w-5 h-5 text-[#0D6E52]" />
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900">{t.syncSection}</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {syncInfo.configured ? t.syncConnected : t.syncNotConfigured} ·{' '}
+                    <span className="font-mono">{syncInfo.namespace}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onRefreshSyncStatus()}
+                aria-label="Refresh status"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!syncInfo.configured && (
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3.5 leading-relaxed">
+                {t.syncNotConfiguredDesc}
+              </p>
+            )}
+
+            {syncInfo.error && (
+              <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
+                {syncInfo.error}
+              </p>
+            )}
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-[11px] text-slate-500">{t.cloudRecords}</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {syncInfo.vectorCount}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-[11px] text-slate-500">{t.pendingChanges}</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {pendingSyncCount}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-[11px] text-slate-500">{t.lastSynced}</p>
+                <p className="text-xs font-semibold font-mono tabular-nums text-slate-900 mt-1.5 truncate">
+                  {lastSyncedAt
+                    ? new Date(lastSyncedAt).toLocaleTimeString(
+                        lang === 'ta' ? 'ta-IN' : 'en-IN',
+                        { hour: 'numeric', minute: '2-digit' }
+                      )
+                    : t.neverSynced}
+                </p>
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between gap-3 py-2 cursor-pointer">
+              <span className="text-sm font-medium text-slate-700">{t.autoSyncLabel}</span>
+              <input
+                type="checkbox"
+                checked={profile.autoSync}
+                onChange={(e) => onUpdateProfile({ autoSync: e.target.checked })}
+                className="w-5 h-5 accent-[#0D6E52] rounded"
+              />
+            </label>
+
+            {syncMessage && (
+              <p className="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                {syncMessage}
+              </p>
+            )}
+
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={!syncInfo.configured || syncBusy}
+                onClick={() => void onBackupToCloud()}
+                className="min-h-[48px] px-4 rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40 active:scale-[0.99]"
+              >
+                <CloudUpload className="w-4 h-4" />
+                <span>{t.backupNow}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!syncInfo.configured || syncBusy}
+                onClick={() => void onRestoreFromCloud()}
+                className="min-h-[48px] px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40 active:scale-[0.99]"
+              >
+                <CloudDownload className="w-4 h-4" />
+                <span>{t.restoreNow}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {/* NON-CLOUD LOCAL DATA BACKUP (CONTACTS & DAILY TODO LIST) */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-start gap-2.5">
+                <HardDrive className="w-5 h-5 text-[#0D6E52] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-slate-900">
+                    {t.localBackupTitle}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    {t.localBackupDesc}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600">
+                {t.localBackupIncluded}:{' '}
+                <span className="font-mono tabular-nums font-semibold text-slate-900">
+                  {contacts.length}
+                </span>{' '}
+                {t.contactsCountLabel}
+                <span aria-hidden="true"> · </span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900">
+                  {localTodosCount}
+                </span>{' '}
+                {t.dailyChecksCountLabel}
+              </p>
+
+              <button
+                type="button"
+                onClick={onOpenLocalBackup}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition-all"
+              >
+                <HardDrive className="w-4 h-4" />
+                <span>{t.localBackupTitle}</span>
+              </button>
+            </div>
+
+            {/* FULL OFFLINE JSON BACKUP (PRODUCTS, LEDGER, CONTACTS & DAILY TODO LIST) */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  {lang === 'ta' ? 'முழு ஆஃப்லைன் JSON பேக்கப்' : 'Full Offline JSON Backup'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {lang === 'ta'
+                    ? 'பொருட்கள், கணக்குகள், முக்கிய தொடர்புகள் மற்றும் தினசரி சரிபார்ப்பு (Todo) அனைத்தையும் ஒரே JSON கோப்பாக சேமித்து மீட்டெடுக்கலாம்.'
+                    : 'Download or restore a complete offline JSON copy including products, ledger entries, important contacts, and your daily todo list.'}
+                </p>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleDownloadJson}
+                  className="min-h-[46px] px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t.exportJson}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[46px] px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>{t.importJson}</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PRESET CONFIRMATION MODAL */}
+      {pendingPreset && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+          onClick={() => setPendingPreset(null)}
+        >
+          <div
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto sm:hidden" />
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">{t.applyPresetTitle}</h3>
+              <p className="text-sm text-slate-600 mt-1">
+                {presetsMap[pendingPreset]
+                  ? lang === 'ta'
+                    ? presetsMap[pendingPreset].labelTa
+                    : presetsMap[pendingPreset].labelEn
+                  : pendingPreset}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyPreset(pendingPreset, 'replace');
+                  setPendingPreset(null);
+                  onNotify(
+                    lang === 'ta' ? 'புதிய கடை பொருட்கள் ஏற்றப்பட்டன' : 'Shop preset loaded'
+                  );
+                }}
+                className="w-full min-h-[48px] rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold"
+              >
+                {t.replaceMenu}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyPreset(pendingPreset, 'append');
+                  setPendingPreset(null);
+                  onNotify(
+                    lang === 'ta' ? 'முன்-அமைப்பு பொருட்கள் சேர்க்கப்பட்டன' : 'Preset items appended'
+                  );
+                }}
+                className="w-full min-h-[46px] rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
+              >
+                {t.appendMenu}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingPreset(null)}
+                className="w-full min-h-[44px] rounded-xl text-slate-500 text-sm font-medium hover:bg-slate-50"
+              >
+                {t.cancel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PRODUCT ADD / EDIT MODAL */}
+      <ProductEditorModal
+        open={Boolean(editingProduct) || addingProduct}
+        product={editingProduct}
+        categories={categories}
+        lang={lang}
+        onSave={(data) => {
+          if (editingProduct) {
+            onUpdateProduct(editingProduct.id, data);
+            onNotify(lang === 'ta' ? 'பொருள் புதுப்பிக்கப்பட்டது' : 'Product updated');
+          } else {
+            onAddProduct(data);
+            onNotify(lang === 'ta' ? 'புதிய பொருள் சேர்க்கப்பட்டது' : 'New product added');
+          }
+        }}
+        onDelete={
+          editingProduct
+            ? (id) => {
+                onDeleteProduct(id);
+                onNotify(lang === 'ta' ? 'பொருள் நீக்கப்பட்டது' : 'Product deleted');
+              }
+            : undefined
+        }
+        onClose={() => {
+          setEditingProduct(null);
+          setAddingProduct(false);
+        }}
+      />
+    </div>
+  );
+}

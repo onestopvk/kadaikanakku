@@ -1,0 +1,11 @@
+# Backend secrets for Hono Worker in local development (loaded automatically by Wrangler / @cloudflare/vite-plugin).
+# Copy this file to .dev.vars and fill in real values. Never commit .dev.vars.
+# In Cloudflare production, set these via `wrangler secret put <KEY>` or the Cloudflare Dashboard.
+
+SUPER_ADMIN_EMAIL=""
+SUPER_ADMIN_PASSWORD=""
+ADMIN_SESSION_SECRET=""
+UPSTASH_VECTOR_REST_URL=""
+UPSTASH_VECTOR_REST_TOKEN=""
+UPSTASH_VECTOR_NAMESPACE="kadai-kanakku"
+ALLOWED_ORIGINS=""
