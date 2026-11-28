@@ -8,7 +8,7 @@ export type UserRole = 'super_admin' | 'shop_admin' | 'staff';
 
 export type UserAccountStatus = 'pending_otp' | 'otp_sent' | 'verified';
 
-export type SuperAdminSection = 'shops' | 'staff' | 'presets';
+export type SuperAdminSection = 'shops' | 'staff' | 'presets' | 'upstash';
 
 export type AppTab = 'billing' | 'expense' | 'ledger' | 'shop_admin' | 'super_admin' | 'profile';
 
@@ -114,10 +114,13 @@ export interface UserAccount {
   verifiedAt: number | null;
 }
 
+export type DailyTodoPhase = 'open' | 'close';
+
 export interface DailyTodoItem {
   id: string;
   text: string;
   done: boolean;
+  phase: DailyTodoPhase;
   createdAt: number;
 }
 
@@ -151,6 +154,113 @@ export interface NonCloudBackupPayload {
     dateKey: string;
     items: DailyTodoItem[];
   };
+}
+
+export type UpstashTableName =
+  | 'user_account'
+  | 'shop_preset'
+  | 'shop_profile'
+  | 'menu_item'
+  | 'ledger_entry'
+  | 'other';
+
+export interface UpstashNamespaceMetric {
+  name: string;
+  vectorCount: number;
+  pendingVectorCount: number;
+}
+
+export interface UpstashTableMetric {
+  table: UpstashTableName;
+  labelEn: string;
+  labelTa: string;
+  prefixPattern: string;
+  count: number;
+  latestUpdatedAt: number | null;
+}
+
+export interface UpstashShopBreakdown {
+  shopId: string;
+  shopName: string;
+  isOrphan: boolean;
+  profileCount: number;
+  menuItemCount: number;
+  ledgerEntryCount: number;
+  otherCount: number;
+  totalRecords: number;
+  latestUpdatedAt: number | null;
+}
+
+export interface UpstashOrphanSummary {
+  totalCount: number;
+  ledgerEntryCount: number;
+  menuItemCount: number;
+  shopProfileCount: number;
+  otherCount: number;
+  orphanShopIds: string[];
+}
+
+export interface UpstashMetricsResponse {
+  ok: boolean;
+  configured: boolean;
+  host: string | null;
+  activeNamespace: string;
+  selectedNamespace: string;
+  totalVectorCount: number;
+  namespaceVectorCount: number;
+  pendingVectorCount: number;
+  indexSizeBytes: number | null;
+  dimension: number;
+  embeddingModel: string | null;
+  similarityFunction: string | null;
+  namespaces: UpstashNamespaceMetric[];
+  tables: UpstashTableMetric[];
+  shopsBreakdown: UpstashShopBreakdown[];
+  orphans: UpstashOrphanSummary;
+  scannedCount: number;
+  truncated: boolean;
+  fetchedAt: number;
+}
+
+export interface UpstashInspectedRecord {
+  id: string;
+  table: UpstashTableName;
+  shopId: string | null;
+  shopName: string | null;
+  isOrphan: boolean;
+  summary: string;
+  updatedAt: number | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface UpstashRecordsResponse {
+  ok: boolean;
+  configured: boolean;
+  namespace: string;
+  table: UpstashTableName | 'all';
+  shopId: string | null;
+  orphanOnly: boolean;
+  q: string;
+  records: UpstashInspectedRecord[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  scannedCount: number;
+  fetchedAt: number;
+}
+
+export interface UpstashOrphanDeleteResponse {
+  ok: boolean;
+  namespace: string;
+  scope: 'ledger_only' | 'all_orphans';
+  shopId: string | null;
+  deletedCount: number;
+  deletedByTable: {
+    ledger_entry: number;
+    menu_item: number;
+    shop_profile: number;
+    other: number;
+  };
+  truncated: boolean;
 }
 
 

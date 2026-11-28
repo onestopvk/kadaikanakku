@@ -1,0 +1,8 @@
+{
+	"appId": "com.kadaikanakku.app",
+	"appName": "Kadai Kanakku",
+	"webDir": "dist/client",
+	"server": {
+		"androidScheme": "https"
+	}
+}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { ShopPresetTemplate } from '../types/shop';
 import { SHOP_PRESETS } from '../data/presets';
-import { apiRequest } from '../utils/api';
+import { apiRequest, uiLog } from '../utils/api';
 
 const DEFAULT_PRESETS_LIST: ShopPresetTemplate[] = Object.values(SHOP_PRESETS).map((p) => ({
   ...p,
@@ -18,9 +18,12 @@ export function usePresetsCatalog() {
       const res = await apiRequest<{ ok: boolean; presets: ShopPresetTemplate[] }>('/api/presets');
       if (Array.isArray(res.presets) && res.presets.length > 0) {
         setPresetsList(res.presets);
+        uiLog('info', 'presets', 'Loaded presets from backend', { count: res.presets.length });
       }
-    } catch {
-      // Keep built-in defaults seamlessly when offline
+    } catch (err) {
+      uiLog('warn', 'presets', 'Failed to refresh presets, using local defaults', {
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
     } finally {
       setLoading(false);
     }

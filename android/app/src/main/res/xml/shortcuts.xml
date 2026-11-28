@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_bill"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_bill_short"
+        android:shortcutLongLabel="@string/shortcut_bill_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="kadaikanakku://quick/bill"
+            android:targetPackage="com.kadaikanakku.app"
+            android:targetClass="com.kadaikanakku.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="quick_income"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_income_short"
+        android:shortcutLongLabel="@string/shortcut_income_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="kadaikanakku://quick/income"
+            android:targetPackage="com.kadaikanakku.app"
+            android:targetClass="com.kadaikanakku.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="quick_expense"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_expense_short"
+        android:shortcutLongLabel="@string/shortcut_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="kadaikanakku://quick/expense"
+            android:targetPackage="com.kadaikanakku.app"
+            android:targetClass="com.kadaikanakku.app.MainActivity" />
+    </shortcut>
+</shortcuts>

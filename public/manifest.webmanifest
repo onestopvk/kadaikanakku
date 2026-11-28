@@ -1,0 +1,29 @@
+{
+  "name": "கடை கணக்கு — Kadai Kanakku",
+  "short_name": "Kadai Kanakku",
+  "description": "Mobile-first Tamil & English shop billing, expense & income ledger.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8F9",
+  "theme_color": "#0D6E52",
+  "shortcuts": [
+    {
+      "name": "New Bill / பில்",
+      "short_name": "Bill",
+      "description": "Start a quick shop bill",
+      "url": "/?quick=bill"
+    },
+    {
+      "name": "Add Income / வரவு",
+      "short_name": "Income",
+      "description": "Record other income",
+      "url": "/?quick=income"
+    },
+    {
+      "name": "Add Expense / செலவு",
+      "short_name": "Expense",
+      "description": "Record a shop expense",
+      "url": "/?quick=expense"
+    }
+  ]
+}

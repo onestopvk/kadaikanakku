@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { DailyTodoItem, Language } from '../types/shop';
+import type { DailyTodoItem, DailyTodoPhase, Language } from '../types/shop';
 
 interface StoredDailyTodoState {
   dateKey: string;
@@ -19,25 +19,40 @@ function buildTodoStorageKey(shopId: string): string {
   return `kadai_kanakku_${safe}_daily_todo_v1`;
 }
 
+function normalizePhase(item: Partial<DailyTodoItem>): DailyTodoPhase {
+  if (item.phase === 'close') return 'close';
+  if (item.phase === 'open') return 'open';
+  // Migrate legacy starter closing tally item cleanly into Shop Close
+  if (item.id === 'todo_init_3') return 'close';
+  return 'open';
+}
+
 function createStarterTodos(lang: Language): DailyTodoItem[] {
   const now = Date.now();
-  const texts =
+  const entries: Array<{ text: string; phase: DailyTodoPhase }> =
     lang === 'ta'
       ? [
-          'காலை சில்லறை பணம் சரிபார்',
-          'இருப்பு & பொருட்கள் சரிபார்',
-          'இரவு கணக்கு & பணம் / UPI சரிபார்',
+          { text: 'காலை சில்லறை பணம் சரிபார்', phase: 'open' },
+          { text: 'இருப்பு & பொருட்கள் சரிபார்', phase: 'open' },
+          { text: 'கடை சுத்தம் & விளக்கு / இயந்திரம் சரிபார்', phase: 'open' },
+          { text: 'இரவு கணக்கு & பணம் / UPI சரிபார்', phase: 'close' },
+          { text: 'கேஸ், விளக்கு & மின் இணைப்பு அணைத்து பூட்டு', phase: 'close' },
+          { text: 'நாளை வாங்க வேண்டிய பொருட்கள் குறிப்பு', phase: 'close' },
         ]
       : [
-          'Check opening cash float',
-          'Check stock & supplies',
-          'Tally closing cash & UPI',
+          { text: 'Check opening cash float', phase: 'open' },
+          { text: 'Check stock & supplies', phase: 'open' },
+          { text: 'Clean counter & turn on equipment', phase: 'open' },
+          { text: 'Tally closing cash & UPI', phase: 'close' },
+          { text: 'Turn off gas, lights & lock cash box', phase: 'close' },
+          { text: 'Note next-day purchase list', phase: 'close' },
         ];
 
-  return texts.map((text, idx) => ({
+  return entries.map((entry, idx) => ({
     id: `todo_init_${idx + 1}`,
-    text,
+    text: entry.text,
     done: false,
+    phase: entry.phase,
     createdAt: now + idx,
   }));
 }
@@ -65,13 +80,21 @@ function loadShopTodos(shopId: string, lang: Language): StoredDailyTodoState {
     if (parsed.dateKey !== today) {
       return {
         dateKey: today,
-        items: rawItems.map((item) => ({ ...item, done: false })),
+        items: rawItems.map((item) => ({
+          ...item,
+          phase: normalizePhase(item),
+          done: false,
+        })),
       };
     }
 
     return {
       dateKey: today,
-      items: rawItems.map((item) => ({ ...item, done: Boolean(item.done) })),
+      items: rawItems.map((item) => ({
+        ...item,
+        phase: normalizePhase(item),
+        done: Boolean(item.done),
+      })),
     };
   } catch {
     return { dateKey: today, items: createStarterTodos(lang) };
@@ -87,7 +110,7 @@ function saveShopTodos(shopId: string, state: StoredDailyTodoState): void {
 }
 
 /**
- * Strictly localStorage-backed per-shop daily checklist.
+ * Strictly localStorage-backed per-shop daily checklist (Shop Open & Shop Close).
  * Intentionally excluded from Upstash cloud sync.
  */
 export function useDailyTodo(shopId: string, lang: Language) {
@@ -119,7 +142,7 @@ export function useDailyTodo(shopId: string, lang: Language) {
     });
   }, []);
 
-  const addItem = useCallback((rawText: string) => {
+  const addItem = useCallback((rawText: string, phase: DailyTodoPhase = 'open') => {
     const text = rawText.trim();
     if (!text) return;
     const today = getTodayDateKey();
@@ -134,6 +157,7 @@ export function useDailyTodo(shopId: string, lang: Language) {
             id: `todo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
             text: text.slice(0, 100),
             done: false,
+            phase,
             createdAt: Date.now(),
           },
         ],
@@ -160,10 +184,12 @@ export function useDailyTodo(shopId: string, lang: Language) {
     }));
   }, []);
 
-  const resetToday = useCallback(() => {
+  const resetToday = useCallback((phase?: DailyTodoPhase) => {
     setState((prev) => ({
       dateKey: getTodayDateKey(),
-      items: prev.items.map((item) => ({ ...item, done: false })),
+      items: prev.items.map((item) =>
+        !phase || item.phase === phase ? { ...item, done: false } : item
+      ),
     }));
   }, []);
 
@@ -174,10 +200,11 @@ export function useDailyTodo(shopId: string, lang: Language) {
     ) => {
       const today = getTodayDateKey();
       const sameDay = incoming.dateKey === today;
-      const normalizedIncoming = incoming.items.map((item) => ({
+      const normalizedIncoming: DailyTodoItem[] = incoming.items.map((item) => ({
         id: item.id,
         text: item.text.trim().slice(0, 100),
         done: sameDay ? Boolean(item.done) : false,
+        phase: normalizePhase(item),
         createdAt: item.createdAt,
       }));
 
@@ -195,9 +222,13 @@ export function useDailyTodo(shopId: string, lang: Language) {
             ? prev.items
             : prev.items.map((item) => ({ ...item, done: false }));
         const existingIds = new Set(currentItems.map((i) => i.id));
-        const existingTexts = new Set(currentItems.map((i) => i.text.toLowerCase()));
+        const existingPhaseTexts = new Set(
+          currentItems.map((i) => `${i.phase}:${i.text.toLowerCase()}`)
+        );
         const additions = normalizedIncoming.filter(
-          (item) => !existingIds.has(item.id) && !existingTexts.has(item.text.toLowerCase())
+          (item) =>
+            !existingIds.has(item.id) &&
+            !existingPhaseTexts.has(`${item.phase}:${item.text.toLowerCase()}`)
         );
         return {
           dateKey: today,

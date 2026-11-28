@@ -16,6 +16,9 @@ import {
   Languages,
   LogOut,
   ListChecks,
+  AlertTriangle,
+  X,
+  Database,
 } from 'lucide-react';
 import type {
   AppTab,
@@ -25,6 +28,7 @@ import type {
   SuperAdminSection,
 } from './types/shop';
 import { getText, formatInr } from './data/i18n';
+import { subscribeUpstashErrors } from './utils/api';
 import { useAuth } from './hooks/useAuth';
 import { usePresetsCatalog } from './hooks/usePresetsCatalog';
 import { useShopStore } from './hooks/useShopStore';
@@ -32,6 +36,7 @@ import { useDailyTodo } from './hooks/useDailyTodo';
 import { useImportantContacts } from './hooks/useImportantContacts';
 import { useDefaultScreen, readSavedDefaultScreen } from './hooks/useDefaultScreen';
 import { buildNonCloudBackupJson, parseNonCloudBackupJson } from './utils/localBackup';
+import { subscribeQuickActions, type QuickAction } from './utils/quickActions';
 import { BillingView } from './components/BillingView';
 import { ExpenseView } from './components/ExpenseView';
 import { LedgerView } from './components/LedgerView';
@@ -44,6 +49,7 @@ import { LocalBackupSheet } from './components/LocalBackupSheet';
 
 interface ToastState {
   message: string;
+  variant?: 'default' | 'error';
   undoEntryId?: string;
 }
 
@@ -77,9 +83,21 @@ export default function App() {
   const [dailyTodoOpen, setDailyTodoOpen] = useState(false);
   const [localBackupOpen, setLocalBackupOpen] = useState(false);
   const [externalRepeatItems, setExternalRepeatItems] = useState<BillLineItem[] | null>(null);
+  const [pendingQuickAction, setPendingQuickAction] = useState<QuickAction | null>(null);
+  const [expenseQuickTrigger, setExpenseQuickTrigger] = useState<{
+    mode: 'expense' | 'income';
+    seq: number;
+  } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const lastUserIdRef = useRef<string | null>(null);
+
+  // Listen for native Android Home Screen Widget intents & PWA shortcut deep links
+  useEffect(() => {
+    return subscribeQuickActions((action) => {
+      setPendingQuickAction(action);
+    });
+  }, []);
 
   // Set user's saved default landing screen (role-validated) when signing in
   useEffect(() => {
@@ -102,15 +120,45 @@ export default function App() {
     }
   }, [auth.user]);
 
-  const showToast = useCallback((message: string, undoEntryId?: string) => {
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
+  // Apply pending widget quick action once a shop user session is active
+  useEffect(() => {
+    if (!pendingQuickAction || !auth.isLoggedIn || !auth.user || auth.user.role === 'super_admin') {
+      return;
     }
-    setToast({ message, undoEntryId });
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 3600);
-  }, []);
+    if (pendingQuickAction === 'bill') {
+      setActiveTab('billing');
+    } else if (pendingQuickAction === 'income') {
+      setActiveTab('expense');
+      setExpenseQuickTrigger({ mode: 'income', seq: Date.now() });
+    } else if (pendingQuickAction === 'expense') {
+      setActiveTab('expense');
+      setExpenseQuickTrigger({ mode: 'expense', seq: Date.now() });
+    }
+    setPendingQuickAction(null);
+  }, [pendingQuickAction, auth.isLoggedIn, auth.user]);
+
+  const showToast = useCallback(
+    (message: string, undoEntryId?: string, variant: 'default' | 'error' = 'default') => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setToast({ message, undoEntryId, variant });
+      toastTimerRef.current = window.setTimeout(
+        () => {
+          setToast(null);
+        },
+        variant === 'error' ? 6500 : 3600
+      );
+    },
+    []
+  );
+
+  // Surface any Upstash Vector cloud failure as a high-contrast snackbar error
+  useEffect(() => {
+    return subscribeUpstashErrors((evt) => {
+      showToast(evt.message, undefined, 'error');
+    });
+  }, [showToast]);
 
   const handleSaveBill = useCallback(
     (items: BillLineItem[], paymentMode: 'cash' | 'upi') => {
@@ -212,6 +260,7 @@ export default function App() {
       { id: 'shops', label: t.allShopsTab, icon: Store },
       { id: 'staff', label: t.allStaffTab, icon: Users },
       { id: 'presets', label: t.presetsTab, icon: Layers },
+      { id: 'upstash', label: t.upstashTab, icon: Database },
     ],
     [t]
   );
@@ -261,9 +310,29 @@ export default function App() {
         />
 
         {toast && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm">
-            <div className="bg-slate-900 text-white rounded-xl px-4 py-3 shadow-lg text-xs sm:text-sm font-medium">
-              {toast.message}
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
+            <div
+              role={toast.variant === 'error' ? 'alert' : 'status'}
+              className={`rounded-xl px-4 py-3 shadow-lg flex items-start justify-between gap-3 text-xs sm:text-sm font-medium ${
+                toast.variant === 'error'
+                  ? 'bg-rose-900 border border-rose-700 text-white'
+                  : 'bg-slate-900 text-white'
+              }`}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                {toast.variant === 'error' && (
+                  <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                )}
+                <span className="break-words leading-snug">{toast.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="Dismiss"
+                className="text-white/70 hover:text-white shrink-0 p-0.5"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
         )}
@@ -432,6 +501,7 @@ export default function App() {
                 expenseCategories={store.expenseCategories}
                 entries={store.entries}
                 defaultPaymentMode={store.profile.defaultPaymentMode}
+                quickEntryTrigger={expenseQuickTrigger}
                 onAddEntry={handleAddLedgerEntry}
                 onDeleteEntry={(id) => {
                   store.deleteEntry(id);
@@ -506,25 +576,51 @@ export default function App() {
         )}
       </main>
 
-      {/* NON-BLOCKING TOAST WITH UNDO */}
+      {/* NON-BLOCKING SNACKBAR / TOAST (ERRORS + UNDO) */}
       {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm">
-          <div className="bg-slate-900 text-white rounded-xl px-4 py-3 shadow-lg flex items-center justify-between gap-3">
-            <span className="text-xs sm:text-sm font-medium truncate">{toast.message}</span>
-            {toast.undoEntryId && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (toast.undoEntryId) {
-                    store.deleteEntry(toast.undoEntryId);
-                  }
-                  setToast(null);
-                }}
-                className="text-xs font-bold text-emerald-300 hover:text-emerald-200 whitespace-nowrap shrink-0"
-              >
-                {t.undo}
-              </button>
-            )}
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
+          <div
+            role={toast.variant === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl px-4 py-3 shadow-lg flex items-start justify-between gap-3 ${
+              toast.variant === 'error'
+                ? 'bg-rose-900 border border-rose-700 text-white'
+                : 'bg-slate-900 text-white'
+            }`}
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              {toast.variant === 'error' && (
+                <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+              )}
+              <span className="text-xs sm:text-sm font-medium break-words leading-snug">
+                {toast.message}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {toast.undoEntryId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (toast.undoEntryId) {
+                      store.deleteEntry(toast.undoEntryId);
+                    }
+                    setToast(null);
+                  }}
+                  className="text-xs font-bold text-emerald-300 hover:text-emerald-200 whitespace-nowrap"
+                >
+                  {t.undo}
+                </button>
+              )}
+              {toast.variant === 'error' && (
+                <button
+                  type="button"
+                  onClick={() => setToast(null)}
+                  aria-label="Dismiss"
+                  className="text-white/70 hover:text-white p-0.5"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -532,7 +628,7 @@ export default function App() {
       {/* MOBILE FIXED BOTTOM TAB BAR */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe">
         {isSuperAdmin ? (
-          <div className="grid grid-cols-3 h-[62px] items-center">
+          <div className="grid grid-cols-4 h-[62px] items-center">
             {superAdminNavItems.map((item) => {
               const Icon = item.icon;
               const active = superAdminSection === item.id;

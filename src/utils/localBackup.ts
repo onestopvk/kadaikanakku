@@ -154,10 +154,13 @@ export function parseNonCloudBackupJson(
           typeof item.id === 'string' && item.id.trim().length > 0
             ? item.id.trim().slice(0, 80)
             : `todo_${now.toString(36)}_${cleanTodos.length}`;
+        const phase =
+          item.phase === 'close' || id === 'todo_init_3' ? 'close' : 'open';
         cleanTodos.push({
           id,
           text,
           done: Boolean(item.done),
+          phase,
           createdAt:
             typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
               ? item.createdAt

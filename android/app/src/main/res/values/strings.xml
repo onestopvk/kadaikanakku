@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kadai Kanakku</string>
+    <string name="title_activity_main">Kadai Kanakku</string>
+    <string name="package_name">com.kadaikanakku.app</string>
+    <string name="custom_url_scheme">kadaikanakku</string>
+    <string name="widget_income_bill_label">Bill &amp; Income</string>
+    <string name="widget_income_bill_header">கடை கணக்கு · Bill / Income</string>
+    <string name="widget_income_bill_desc">One-tap shortcuts to create a new bill or record other income</string>
+    <string name="widget_action_bill">+ Bill · பில்</string>
+    <string name="widget_action_income">+ Income · வரவு</string>
+    <string name="widget_expense_label">Quick Expense</string>
+    <string name="widget_expense_header">கடை கணக்கு</string>
+    <string name="widget_expense_desc">One-tap shortcut to add a shop expense</string>
+    <string name="widget_action_expense">+ Expense · செலவு</string>
+    <string name="shortcut_bill_short">New Bill</string>
+    <string name="shortcut_bill_long">New Bill · புதிய பில்</string>
+    <string name="shortcut_income_short">Add Income</string>
+    <string name="shortcut_income_long">Add Income · வரவு சேர்</string>
+    <string name="shortcut_expense_short">Add Expense</string>
+    <string name="shortcut_expense_long">Add Expense · செலவு சேர்</string>
+</resources>

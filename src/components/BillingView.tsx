@@ -222,7 +222,11 @@ export function BillingView({
   return (
     <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
       {/* LEFT / MAIN: TILE BILLING PAD */}
-      <div className="lg:col-span-8 space-y-4">
+      <div
+        className={`lg:col-span-8 space-y-4 transition-[padding] duration-150 ${
+          activeBillLines.length > 0 ? 'pb-36 md:pb-44 lg:pb-0' : ''
+        }`}
+      >
         {/* Top Action Strip: Repeat Last Bill + Quick Price Edit (Shop Admin only) */}
         {(lastBill || canEditProducts) && (
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -625,9 +629,9 @@ export function BillingView({
         </div>
       </aside>
 
-      {/* MOBILE STICKY BILL TRAY (appears above bottom tab bar only when items are selected) */}
+      {/* MOBILE / TABLET STICKY BILL TRAY (appears above bottom tab bar only when items are selected) */}
       {activeBillLines.length > 0 && (
-        <div className="lg:hidden fixed bottom-[68px] left-0 right-0 z-30 px-3 pb-1 pointer-events-none">
+        <div className="lg:hidden fixed bottom-[calc(68px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-0 right-0 z-30 px-3 pb-1 pointer-events-none">
           <div className="max-w-lg mx-auto bg-slate-900 text-white rounded-2xl p-3 shadow-lg pointer-events-auto border border-slate-800">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div className="min-w-0">

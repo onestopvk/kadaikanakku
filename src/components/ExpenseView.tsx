@@ -18,6 +18,7 @@ interface ExpenseViewProps {
     note?: string;
   }) => void;
   onDeleteEntry: (entryId: string) => void;
+  quickEntryTrigger?: { mode: 'expense' | 'income'; seq: number } | null;
 }
 
 const OTHER_INCOME_CATEGORIES: ExpenseCategory[] = [
@@ -34,13 +35,26 @@ export function ExpenseView({
   defaultPaymentMode,
   onAddEntry,
   onDeleteEntry,
+  quickEntryTrigger,
 }: ExpenseViewProps) {
   const t = getText(lang);
-  const [entryType, setEntryType] = useState<'expense' | 'income'>('expense');
+  const [entryType, setEntryType] = useState<'expense' | 'income'>(
+    quickEntryTrigger?.mode ?? 'expense'
+  );
   const [selectedCatId, setSelectedCatId] = useState<string>(expenseCategories[0]?.id || 'exp_other');
   const [amount, setAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(defaultPaymentMode);
   const [note, setNote] = useState('');
+  const amountInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (!quickEntryTrigger) return;
+    setEntryType(quickEntryTrigger.mode);
+    const timer = window.setTimeout(() => {
+      amountInputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [quickEntryTrigger]);
 
   const activeCategories = entryType === 'expense' ? expenseCategories : OTHER_INCOME_CATEGORIES;
 
@@ -156,6 +170,7 @@ export function ExpenseView({
               ₹
             </span>
             <input
+              ref={amountInputRef}
               type="number"
               inputMode="decimal"
               min={1}

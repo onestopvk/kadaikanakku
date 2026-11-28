@@ -14,6 +14,7 @@ import {
   Search,
   Pencil,
   X,
+  Database,
 } from 'lucide-react';
 import type {
   Language,
@@ -24,6 +25,7 @@ import type {
 import { apiRequest } from '../utils/api';
 import { getText } from '../data/i18n';
 import { SuperAdminPresetsPanel } from './SuperAdminPresetsPanel';
+import { SuperAdminUpstashPanel } from './SuperAdminUpstashPanel';
 
 interface SuperAdminViewProps {
   lang: Language;
@@ -380,12 +382,13 @@ export function SuperAdminView({
       </div>
 
       {/* Section Switcher Strip (mirrors desktop/mobile tabs nicely for quick switching) */}
-      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-xl">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-slate-200/70 rounded-xl">
         {(
           [
             { id: 'shops', label: t.allShopsTab, icon: Store, count: shopAdmins.length },
             { id: 'staff', label: t.allStaffTab, icon: Users, count: staff.length },
             { id: 'presets', label: t.presetsTab, icon: Layers, count: presetsList.length },
+            { id: 'upstash', label: t.upstashTab, icon: Database, count: null },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -403,13 +406,20 @@ export function SuperAdminView({
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{item.label}</span>
-              <span className="hidden sm:inline font-mono text-[11px] text-slate-400">
-                ({item.count})
-              </span>
+              {item.count !== null && (
+                <span className="hidden sm:inline font-mono text-[11px] text-slate-400">
+                  ({item.count})
+                </span>
+              )}
             </button>
           );
         })}
       </div>
+
+      {/* SECTION: UPSTASH VECTOR METRICS & ON-DEMAND RECORDS */}
+      {activeSection === 'upstash' && (
+        <SuperAdminUpstashPanel lang={lang} token={token} onNotify={onNotify} />
+      )}
 
       {/* SECTION: SHOP CATEGORIES & PRESETS */}
       {activeSection === 'presets' && (

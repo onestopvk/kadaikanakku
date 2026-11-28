@@ -11,7 +11,7 @@ import type {
   SyncStatusInfo,
 } from '../types/shop';
 import { createMenuItemsFromPreset, SHOP_PRESETS } from '../data/presets';
-import { apiRequest } from '../utils/api';
+import { apiRequest, emitUpstashError, uiLog } from '../utils/api';
 
 const LANG_STORAGE_KEY = 'kadai_kanakku_lang_v1';
 
@@ -186,8 +186,20 @@ export function useShopStore({
     try {
       const info = await apiRequest<SyncStatusInfo>('/api/sync/status');
       setSyncInfo(info);
+      uiLog('info', 'sync', 'Upstash status refreshed', {
+        configured: info.configured,
+        namespace: info.namespace,
+        vectorCount: info.vectorCount,
+        dimension: info.dimension,
+      });
       return info;
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach Upstash Vector';
+      uiLog('error', 'sync', 'Upstash status check failed', { error: msg });
+      setSyncInfo((prev) => ({
+        ...prev,
+        error: msg,
+      }));
       return null;
     }
   }, []);
@@ -201,6 +213,11 @@ export function useShopStore({
     async (entry: LedgerEntry) => {
       if (!token || !syncInfo.configured || !profile.autoSync) return;
       try {
+        uiLog('info', 'sync', 'Auto-syncing entry to Upstash', {
+          entryId: entry.id,
+          type: entry.type,
+          amount: entry.amount,
+        });
         await apiRequest('/api/sync/push', {
           method: 'POST',
           body: { entries: [entry] },
@@ -208,11 +225,22 @@ export function useShopStore({
         });
         setDirtyIds((prev) => prev.filter((id) => id !== `tx:${entry.id}`));
         setLastSyncedAt(Date.now());
-      } catch {
-        // Remains in dirtyIds queue for later manual sync
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Upstash auto-sync failed';
+        uiLog('error', 'sync', 'Auto-sync to Upstash failed (saved locally)', {
+          entryId: entry.id,
+          error: msg,
+        });
+        setSyncMessage(msg);
+        emitUpstashError(
+          lang === 'ta'
+            ? `Upstash சின்க் தோல்வி (சாதனத்தில் சேமிக்கப்பட்டது): ${msg}`
+            : `Upstash auto-sync failed (saved locally): ${msg}`,
+          { operation: 'auto_sync' }
+        );
       }
     },
-    [token, syncInfo.configured, profile.autoSync]
+    [token, syncInfo.configured, profile.autoSync, lang]
   );
 
   // Add a bill income entry
@@ -446,11 +474,20 @@ export function useShopStore({
         lang === 'ta'
           ? `${res.pushedCount} பதிவுகள் Upstash மேகத்தில் சேமிக்கப்பட்டன`
           : `Backed up ${res.pushedCount} records to Upstash Vector`;
+      uiLog('info', 'sync', 'Manual cloud backup succeeded', {
+        pushedCount: res.pushedCount,
+        deletedCount: res.deletedCount,
+      });
       setSyncMessage(msg);
       return { ok: true, message: msg };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Cloud backup failed';
+      uiLog('error', 'sync', 'Manual cloud backup failed', { error: msg });
       setSyncMessage(msg);
+      emitUpstashError(
+        lang === 'ta' ? `Upstash பேக்கப் தோல்வி: ${msg}` : `Upstash backup failed: ${msg}`,
+        { operation: 'backup_push' }
+      );
       return { ok: false, message: msg };
     } finally {
       setSyncBusy(false);
@@ -510,11 +547,21 @@ export function useShopStore({
         lang === 'ta'
           ? `${res.totalRecords} பதிவுகள் மேகத்திலிருந்து மீட்டெடுக்கப்பட்டன`
           : `Restored ${res.totalRecords} records from Upstash Vector`;
+      uiLog('info', 'sync', 'Cloud restore succeeded', {
+        totalRecords: res.totalRecords,
+        itemsCount: res.items.length,
+        entriesCount: res.entries.length,
+      });
       setSyncMessage(msg);
       return { ok: true, message: msg };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Cloud restore failed';
+      uiLog('error', 'sync', 'Cloud restore failed', { error: msg });
       setSyncMessage(msg);
+      emitUpstashError(
+        lang === 'ta' ? `Upstash மீட்டெடுப்பு தோல்வி: ${msg}` : `Upstash restore failed: ${msg}`,
+        { operation: 'restore_pull' }
+      );
       return { ok: false, message: msg };
     } finally {
       setSyncBusy(false);

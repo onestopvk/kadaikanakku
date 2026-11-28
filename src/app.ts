@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { Index } from '@upstash/vector';
 import { BUILTIN_PRESET_IDS, SHOP_PRESETS } from './data/presets';
-import type { ShopPresetTemplate } from './types/shop';
+import type { ShopPresetTemplate, UpstashTableName } from './types/shop';
 
 export type AppBindings = {
   UPSTASH_VECTOR_REST_URL?: string;
@@ -149,6 +149,46 @@ function getUpstashConfig(c: AppContext): { url: string; token: string } | null 
   const token = getEnv(c, 'UPSTASH_VECTOR_REST_TOKEN')?.trim();
   if (!url || !token) return null;
   return { url, token };
+}
+
+function getUpstashHost(c: AppContext): string | null {
+  const cfg = getUpstashConfig(c);
+  if (!cfg) return null;
+  try {
+    return new URL(cfg.url).host;
+  } catch {
+    return 'invalid-url';
+  }
+}
+
+function formatUpstashError(err: unknown): string {
+  if (err instanceof Error) {
+    const withStatus = err as Error & { status?: number; cause?: unknown };
+    const statusPrefix = typeof withStatus.status === 'number' ? `[HTTP ${withStatus.status}] ` : '';
+    const causeMsg =
+      withStatus.cause instanceof Error && withStatus.cause.message !== err.message
+        ? ` (${withStatus.cause.message})`
+        : '';
+    return `${statusPrefix}${err.message}${causeMsg}`.trim() || 'Upstash request failed';
+  }
+  return typeof err === 'string' && err.trim() ? err.trim() : 'Upstash request failed';
+}
+
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n\t]+/g, ' ').replace(/[^\x20-\x7E]/g, '').slice(0, 220);
+}
+
+function recordUpstashFailure(c: AppContext, op: string, err: unknown, extra: Record<string, unknown> = {}): string {
+  const message = formatUpstashError(err);
+  logEvent('error', `upstash.${op}_failed`, {
+    op,
+    namespace: getVectorNamespace(c),
+    host: getUpstashHost(c),
+    error: message,
+    ...extra,
+  });
+  c.header('X-Upstash-Error', sanitizeHeaderValue(`${op}: ${message}`));
+  return message;
 }
 
 function getVectorIndex(c: AppContext): Index<Record<string, unknown>> | null {
@@ -745,6 +785,12 @@ async function getIndexCaps(
     vectorCount,
     fetchedAt: Date.now(),
   };
+  logEvent('info', 'upstash.index_info', {
+    namespace,
+    dimension,
+    embeddingModel,
+    vectorCount,
+  });
   return cachedCaps;
 }
 
@@ -768,6 +814,12 @@ async function upsertRecordsSmart(
         );
         continue;
       } catch (err) {
+        logEvent('warn', 'upstash.auto_embed_fallback', {
+          namespace,
+          chunkSize: chunk.length,
+          dimension: caps.dimension,
+          error: formatUpstashError(err),
+        });
         if (caps.dimension <= 0) throw err;
       }
     }
@@ -873,23 +925,26 @@ async function ensureCloudAuthLoaded(c: AppContext): Promise<void> {
     }
     logEvent('info', 'cloud_auth.loaded', {
       namespace,
+      host: getUpstashHost(c),
       usersLoaded: usersById.size,
       presetsLoaded: presetsByType.size,
     });
   } catch (err) {
-    logEvent('error', 'cloud_auth.load_failed', {
-      namespace,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    // Non-fatal: continue with in-memory auth & preset state
+    // Allow subsequent requests to retry cloud auth load after transient Upstash errors
+    loadedCloudAuth = false;
+    recordUpstashFailure(c, 'load_auth', err);
   }
 }
 
 async function persistUserToCloud(c: AppContext, u: StoredUserAccount): Promise<void> {
   const index = getVectorIndex(c);
-  if (!index) return;
+  if (!index) {
+    logEvent('warn', 'upstash.persist_user_skipped', { reason: 'not_configured', userId: u.id });
+    return;
+  }
+  const namespace = getVectorNamespace(c);
   try {
-    await upsertRecordsSmart(index, getVectorNamespace(c), [
+    await upsertRecordsSmart(index, namespace, [
       {
         id: `meta:user:${u.id}`,
         text: `user ${u.role} ${u.email} ${u.shopName}`,
@@ -920,27 +975,31 @@ async function persistUserToCloud(c: AppContext, u: StoredUserAccount): Promise<
         },
       },
     ]);
-  } catch {
-    // Non-fatal
+    logEvent('info', 'upstash.persist_user_ok', { namespace, userId: u.id, role: u.role });
+  } catch (err) {
+    recordUpstashFailure(c, 'persist_user', err, { userId: u.id, role: u.role });
   }
 }
 
 async function deleteUserFromCloud(c: AppContext, userId: string): Promise<void> {
   const index = getVectorIndex(c);
   if (!index) return;
+  const namespace = getVectorNamespace(c);
   try {
-    await index.delete([`meta:user:${userId}`], { namespace: getVectorNamespace(c) });
+    await index.delete([`meta:user:${userId}`], { namespace });
     cachedCaps = null;
-  } catch {
-    // Non-fatal
+    logEvent('info', 'upstash.delete_user_ok', { namespace, userId });
+  } catch (err) {
+    recordUpstashFailure(c, 'delete_user', err, { userId });
   }
 }
 
 async function persistPresetToCloud(c: AppContext, preset: ShopPresetTemplate): Promise<void> {
   const index = getVectorIndex(c);
   if (!index) return;
+  const namespace = getVectorNamespace(c);
   try {
-    await upsertRecordsSmart(index, getVectorNamespace(c), [
+    await upsertRecordsSmart(index, namespace, [
       {
         id: `meta:preset:${preset.type}`,
         text: `shop preset ${preset.type} ${preset.labelEn} ${preset.labelTa}`,
@@ -952,19 +1011,22 @@ async function persistPresetToCloud(c: AppContext, preset: ShopPresetTemplate): 
         },
       },
     ]);
-  } catch {
-    // Non-fatal
+    logEvent('info', 'upstash.persist_preset_ok', { namespace, presetType: preset.type });
+  } catch (err) {
+    recordUpstashFailure(c, 'persist_preset', err, { presetType: preset.type });
   }
 }
 
 async function deletePresetFromCloud(c: AppContext, type: string): Promise<void> {
   const index = getVectorIndex(c);
   if (!index) return;
+  const namespace = getVectorNamespace(c);
   try {
-    await index.delete([`meta:preset:${type}`], { namespace: getVectorNamespace(c) });
+    await index.delete([`meta:preset:${type}`], { namespace });
     cachedCaps = null;
-  } catch {
-    // Non-fatal
+    logEvent('info', 'upstash.delete_preset_ok', { namespace, presetType: type });
+  } catch (err) {
+    recordUpstashFailure(c, 'delete_preset', err, { presetType: type });
   }
 }
 
@@ -999,9 +1061,11 @@ app.use('/api/*', async (c, next) => {
   if (origin && allowedOrigins.has(origin)) {
     c.header('Access-Control-Allow-Origin', origin);
     c.header('Access-Control-Allow-Credentials', 'true');
+    c.header('Access-Control-Expose-Headers', 'X-Upstash-Error');
     c.header('Vary', 'Origin');
     c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    c.header('Access-Control-Expose-Headers', 'X-Upstash-Error');
     if (c.req.method === 'OPTIONS') {
       return c.body(null, 204);
     }
@@ -1026,6 +1090,8 @@ app.get('/api/health', (c) => {
   const health = {
     ok: true,
     hasUpstash: Boolean(getUpstashConfig(c)),
+    upstashHost: getUpstashHost(c),
+    upstashNamespace: getVectorNamespace(c),
     hasSuperAdmin: Boolean(getEnvSuperAdmin(c)),
     hasSuperAdminEmail: saDiag.hasEmail,
     hasSuperAdminPassword: saDiag.hasPassword,
@@ -1898,6 +1964,7 @@ app.get('/api/sync/status', async (c) => {
   const index = getVectorIndex(c);
   const namespace = getVectorNamespace(c);
   if (!index) {
+    logEvent('warn', 'upstash.sync_status_unconfigured', { namespace });
     return c.json({
       configured: false,
       namespace,
@@ -1919,7 +1986,7 @@ app.get('/api/sync/status', async (c) => {
       similarityFunction: caps.similarityFunction,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to reach Upstash Vector';
+    const msg = recordUpstashFailure(c, 'sync_status', err);
     return c.json(
       {
         configured: true,
@@ -2088,6 +2155,7 @@ app.post('/api/sync/push', async (c) => {
     .map((id: string) => `${shopPrefix}${id}`);
 
   const namespace = getVectorNamespace(c);
+  const startedAt = Date.now();
   try {
     if (toUpsert.length > 0) {
       await upsertRecordsSmart(index, namespace, toUpsert);
@@ -2096,6 +2164,13 @@ app.post('/api/sync/push', async (c) => {
       await index.delete(validDeleteIds, { namespace });
       cachedCaps = null;
     }
+    logEvent('info', 'upstash.sync_push_ok', {
+      namespace,
+      shopId: claims.shopId,
+      pushedCount: toUpsert.length,
+      deletedCount: validDeleteIds.length,
+      durationMs: Date.now() - startedAt,
+    });
     return c.json({
       ok: true,
       pushedCount: toUpsert.length,
@@ -2103,7 +2178,11 @@ app.post('/api/sync/push', async (c) => {
       syncedAt: Date.now(),
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Upstash sync push failed';
+    const msg = recordUpstashFailure(c, 'sync_push', err, {
+      shopId: claims.shopId,
+      attemptedUpserts: toUpsert.length,
+      attemptedDeletes: validDeleteIds.length,
+    });
     return c.json({ error: msg }, 502);
   }
 });
@@ -2199,16 +2278,888 @@ app.get('/api/sync/pull', async (c) => {
       cursor = String(page.nextCursor);
     }
 
+    const totalRecords = items.length + entries.length + (shopProfile ? 1 : 0);
+    logEvent('info', 'upstash.sync_pull_ok', {
+      namespace,
+      shopId: claims.shopId,
+      itemsCount: items.length,
+      entriesCount: entries.length,
+      hasProfile: Boolean(shopProfile),
+      totalRecords,
+    });
     return c.json({
       ok: true,
       shopProfile,
       items,
       entries,
-      totalRecords: items.length + entries.length + (shopProfile ? 1 : 0),
+      totalRecords,
       pulledAt: Date.now(),
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Upstash sync pull failed';
+    const msg = recordUpstashFailure(c, 'sync_pull', err, { shopId: claims.shopId });
+    return c.json({ error: msg }, 502);
+  }
+});
+
+// ===========================================================================
+// SUPER ADMIN UPSTASH VECTOR METRICS & ON-DEMAND RECORD INSPECTOR
+// ===========================================================================
+
+const UPSTASH_TABLE_DEFS: ReadonlyArray<{
+  table: UpstashTableName;
+  labelEn: string;
+  labelTa: string;
+  prefixPattern: string;
+}> = [
+  {
+    table: 'user_account',
+    labelEn: 'Users & Staff',
+    labelTa: 'பயனர்கள் & பணியாளர்கள்',
+    prefixPattern: 'meta:user:*',
+  },
+  {
+    table: 'shop_preset',
+    labelEn: 'Shop Presets',
+    labelTa: 'கடை முன்-அமைப்புகள்',
+    prefixPattern: 'meta:preset:*',
+  },
+  {
+    table: 'shop_profile',
+    labelEn: 'Shop Profiles',
+    labelTa: 'கடை விவரங்கள்',
+    prefixPattern: 's:*:meta:shop',
+  },
+  {
+    table: 'menu_item',
+    labelEn: 'Menu Products',
+    labelTa: 'பொருட்கள் பட்டியல்',
+    prefixPattern: 's:*:item:*',
+  },
+  {
+    table: 'ledger_entry',
+    labelEn: 'Ledger Entries',
+    labelTa: 'கணக்கு & பில் பதிவுகள்',
+    prefixPattern: 's:*:tx:*',
+  },
+  {
+    table: 'other',
+    labelEn: 'Other Records',
+    labelTa: 'மற்ற பதிவுகள்',
+    prefixPattern: '*',
+  },
+];
+
+const VALID_UPSTASH_TABLES = new Set<string>(UPSTASH_TABLE_DEFS.map((d) => d.table));
+
+const REDACTED_META_KEYS = new Set<string>([
+  'passwordHash',
+  'passwordSalt',
+  'otpHash',
+  'otpSalt',
+  'secret',
+  'token',
+  'privateKey',
+]);
+
+function classifyUpstashRecord(
+  id: string,
+  meta: Record<string, unknown>
+): { table: UpstashTableName; shopId: string | null } {
+  let table: UpstashTableName = 'other';
+  if (id.startsWith('meta:user:') || meta.recordType === 'user_account') {
+    table = 'user_account';
+  } else if (id.startsWith('meta:preset:') || meta.recordType === 'shop_preset') {
+    table = 'shop_preset';
+  } else if (/^s:[^:]+:meta:shop$/.test(id) || meta.recordType === 'shop_profile') {
+    table = 'shop_profile';
+  } else if (/^s:[^:]+:item:/.test(id) || meta.recordType === 'menu_item') {
+    table = 'menu_item';
+  } else if (/^s:[^:]+:tx:/.test(id) || meta.recordType === 'ledger_entry') {
+    table = 'ledger_entry';
+  }
+
+  let shopId: string | null =
+    typeof meta.shopId === 'string' && meta.shopId.trim().length > 0 ? meta.shopId.trim() : null;
+  if (!shopId) {
+    const m = id.match(/^s:([^:]+):/);
+    if (m && m[1]) shopId = m[1];
+  }
+  return { table, shopId };
+}
+
+function extractRecordUpdatedAt(meta: Record<string, unknown>): number | null {
+  for (const key of ['updatedAt', 'timestamp', 'createdAt']) {
+    const v = meta[key];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      return v;
+    }
+  }
+  return null;
+}
+
+function sanitizeMetadataForInspection(
+  table: UpstashTableName,
+  meta: Record<string, unknown>
+): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (REDACTED_META_KEYS.has(k)) continue;
+    if (k === 'itemsJson' && typeof v === 'string' && v.length > 0) {
+      try {
+        safe.items = JSON.parse(v);
+        continue;
+      } catch {
+        safe.itemsJson = v;
+        continue;
+      }
+    }
+    if (k === 'presetJson' && typeof v === 'string' && v.length > 0) {
+      try {
+        safe.preset = JSON.parse(v);
+        continue;
+      } catch {
+        safe.presetJson = v;
+        continue;
+      }
+    }
+    safe[k] = v;
+  }
+  if (table === 'user_account') {
+    safe.hasPassword = Boolean(meta.passwordHash);
+    safe.hasActiveOtp = Boolean(meta.otpHash);
+  }
+  return safe;
+}
+
+function summarizeUpstashRecord(
+  table: UpstashTableName,
+  id: string,
+  meta: Record<string, unknown>
+): string {
+  if (table === 'user_account') {
+    const role = String(meta.role || 'user');
+    const name = String(meta.name || '');
+    const email = String(meta.email || '');
+    const status = String(meta.status || '');
+    return `${role} · ${name || email}${name && email ? ` (${email})` : ''}${status ? ` · ${status}` : ''}`;
+  }
+  if (table === 'shop_preset') {
+    const type = String(meta.type || id.replace('meta:preset:', ''));
+    if (typeof meta.presetJson === 'string') {
+      try {
+        const parsed = JSON.parse(meta.presetJson) as Partial<ShopPresetTemplate>;
+        const label = parsed.labelEn || parsed.labelTa || type;
+        const count = Array.isArray(parsed.products) ? parsed.products.length : 0;
+        return `${label} (${type}) · ${count} items`;
+      } catch {
+        // fallback below
+      }
+    }
+    return `Preset · ${type}`;
+  }
+  if (table === 'shop_profile') {
+    const name = String(meta.shopNameEn || meta.shopNameTa || meta.shopId || id);
+    const shopType = String(meta.shopType || '');
+    const mode = String(meta.defaultPaymentMode || 'cash').toUpperCase();
+    return `${name}${shopType ? ` · ${shopType}` : ''} · ${mode}`;
+  }
+  if (table === 'menu_item') {
+    const name = String(meta.nameEn || meta.nameTa || meta.id || id);
+    const price = Number(meta.price) || 0;
+    const cat = String(meta.category || '');
+    const activeNote = meta.active === false ? ' (inactive)' : '';
+    return `${name} · ₹${price}${cat ? ` · ${cat}` : ''}${activeNote}`;
+  }
+  if (table === 'ledger_entry') {
+    const kind = meta.type === 'expense' ? 'EXPENSE' : 'INCOME';
+    const amount = Number(meta.amount) || 0;
+    const mode = String(meta.paymentMode || 'cash').toUpperCase();
+    const cat = String(meta.categoryNameEn || meta.categoryNameTa || meta.source || '');
+    const note = typeof meta.note === 'string' && meta.note.trim() ? ` — ${meta.note.trim()}` : '';
+    return `${kind} · ₹${amount} · ${mode}${cat ? ` · ${cat}` : ''}${note}`.slice(0, 140);
+  }
+  const rtype = typeof meta.recordType === 'string' ? meta.recordType : 'unknown';
+  return `${rtype} · ${id}`;
+}
+
+function buildShopNameLookup(): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const u of usersById.values()) {
+    if (u.shopId && u.shopName && !map.has(u.shopId)) {
+      map.set(u.shopId, u.shopName);
+    }
+  }
+  return map;
+}
+
+function sanitizeNamespaceParam(raw: string | undefined, fallback: string): string {
+  if (raw === undefined) return fallback;
+  const trimmed = raw.trim();
+  // Allow explicit empty string (Upstash default namespace "") or safe identifier characters
+  if (trimmed === '') return '';
+  if (/^[a-zA-Z0-9._:-]{1,80}$/.test(trimmed)) return trimmed;
+  return fallback;
+}
+
+async function loadExistingShopIdsInNamespace(
+  index: Index<Record<string, unknown>>,
+  namespace: string,
+  activeNamespace: string
+): Promise<Set<string>> {
+  const existing = new Set<string>();
+  if (namespace === activeNamespace) {
+    for (const u of usersById.values()) {
+      if (u.shopId && u.shopId.trim()) {
+        existing.add(u.shopId.trim());
+      }
+    }
+  }
+  let cursor = '0';
+  let pages = 0;
+  while (pages < 10) {
+    const page = await index.range(
+      {
+        cursor,
+        limit: 100,
+        prefix: 'meta:user:',
+        includeMetadata: true,
+        includeVectors: false,
+      },
+      { namespace }
+    );
+    for (const vec of page.vectors || []) {
+      const m = (vec.metadata || {}) as Record<string, unknown>;
+      if (typeof m.shopId === 'string' && m.shopId.trim()) {
+        existing.add(m.shopId.trim());
+      }
+    }
+    pages += 1;
+    if (!page.nextCursor || page.nextCursor === '' || page.nextCursor === '0') break;
+    cursor = String(page.nextCursor);
+  }
+  return existing;
+}
+
+function isOrphanRecord(
+  id: string,
+  table: UpstashTableName,
+  shopId: string | null,
+  existingShopIds: Set<string>
+): boolean {
+  if (table === 'user_account' || table === 'shop_preset') return false;
+  if (table === 'shop_profile' || table === 'menu_item' || table === 'ledger_entry') {
+    return !shopId || !existingShopIds.has(shopId);
+  }
+  if (shopId) return !existingShopIds.has(shopId);
+  if (id.startsWith('s:')) return true;
+  return false;
+}
+
+app.get('/api/superadmin/upstash/metrics', async (c) => {
+  await ensureCloudAuthLoaded(c);
+  const claims = await verifySessionToken(c, extractBearerToken(c));
+  if (!claims || claims.role !== 'super_admin') {
+    return c.json({ error: 'Super Admin access required.' }, 403);
+  }
+
+  const activeNamespace = getVectorNamespace(c);
+  const selectedNamespace = sanitizeNamespaceParam(c.req.query('namespace'), activeNamespace);
+  const index = getVectorIndex(c);
+
+  if (!index) {
+    return c.json({
+      ok: true,
+      configured: false,
+      host: null,
+      activeNamespace,
+      selectedNamespace,
+      totalVectorCount: 0,
+      namespaceVectorCount: 0,
+      pendingVectorCount: 0,
+      indexSizeBytes: null,
+      dimension: 0,
+      embeddingModel: null,
+      similarityFunction: null,
+      namespaces: [],
+      tables: UPSTASH_TABLE_DEFS.filter((d) => d.table !== 'other').map((d) => ({
+        ...d,
+        count: 0,
+        latestUpdatedAt: null,
+      })),
+      shopsBreakdown: [],
+      orphans: {
+        totalCount: 0,
+        ledgerEntryCount: 0,
+        menuItemCount: 0,
+        shopProfileCount: 0,
+        otherCount: 0,
+        orphanShopIds: [],
+      },
+      scannedCount: 0,
+      truncated: false,
+      fetchedAt: Date.now(),
+    });
+  }
+
+  const startedAt = Date.now();
+  try {
+    const [info, existingShopIds] = await Promise.all([
+      index.info(),
+      loadExistingShopIdsInNamespace(index, selectedNamespace, activeNamespace),
+    ]);
+    const rawInfo = info as unknown as {
+      dimension?: number;
+      vectorCount?: number;
+      pendingVectorCount?: number;
+      indexSize?: number;
+      similarityFunction?: string;
+      denseIndex?: { dimension?: number; embeddingModel?: string; similarityFunction?: string };
+      namespaces?: Record<string, { vectorCount?: number; pendingVectorCount?: number }>;
+    };
+
+    const dimension = rawInfo.dimension || rawInfo.denseIndex?.dimension || 0;
+    const embeddingModel = rawInfo.denseIndex?.embeddingModel || null;
+    const similarityFunction =
+      rawInfo.similarityFunction || rawInfo.denseIndex?.similarityFunction || null;
+    const totalVectorCount = Number(rawInfo.vectorCount) || 0;
+    const pendingVectorCount = Number(rawInfo.pendingVectorCount) || 0;
+    const indexSizeBytes =
+      typeof rawInfo.indexSize === 'number' && Number.isFinite(rawInfo.indexSize)
+        ? rawInfo.indexSize
+        : null;
+
+    const namespacesMap = rawInfo.namespaces || {};
+    const namespaces = Object.entries(namespacesMap)
+      .map(([name, stats]) => ({
+        name,
+        vectorCount: Number(stats?.vectorCount) || 0,
+        pendingVectorCount: Number(stats?.pendingVectorCount) || 0,
+      }))
+      .sort((a, b) => b.vectorCount - a.vectorCount || a.name.localeCompare(b.name));
+
+    if (!namespaces.some((n) => n.name === activeNamespace)) {
+      namespaces.unshift({ name: activeNamespace, vectorCount: 0, pendingVectorCount: 0 });
+    }
+
+    const nsEntry = namespacesMap[selectedNamespace];
+    const namespaceVectorCount =
+      nsEntry && typeof nsEntry.vectorCount === 'number'
+        ? nsEntry.vectorCount
+        : selectedNamespace === ''
+          ? totalVectorCount
+          : 0;
+
+    // Scan selected namespace to compute exact per-table, per-shop & orphan counts
+    const tableStats = new Map<
+      UpstashTableName,
+      { count: number; latestUpdatedAt: number | null }
+    >();
+    for (const def of UPSTASH_TABLE_DEFS) {
+      tableStats.set(def.table, { count: 0, latestUpdatedAt: null });
+    }
+
+    const shopNames = buildShopNameLookup();
+    const shopsMap = new Map<
+      string,
+      {
+        shopId: string;
+        shopName: string;
+        isOrphan: boolean;
+        profileCount: number;
+        menuItemCount: number;
+        ledgerEntryCount: number;
+        otherCount: number;
+        totalRecords: number;
+        latestUpdatedAt: number | null;
+      }
+    >();
+
+    const orphanShopIdSet = new Set<string>();
+    const orphans = {
+      totalCount: 0,
+      ledgerEntryCount: 0,
+      menuItemCount: 0,
+      shopProfileCount: 0,
+      otherCount: 0,
+    };
+
+    let cursor = '0';
+    let pages = 0;
+    let scannedCount = 0;
+    let truncated = false;
+    const MAX_SCAN_PAGES = 40;
+
+    while (pages < MAX_SCAN_PAGES) {
+      const page = await index.range(
+        {
+          cursor,
+          limit: 100,
+          includeMetadata: true,
+          includeVectors: false,
+        },
+        { namespace: selectedNamespace }
+      );
+
+      const vectors = page.vectors || [];
+      for (const vec of vectors) {
+        scannedCount += 1;
+        const vecId = String(vec.id);
+        const meta = (vec.metadata || {}) as Record<string, unknown>;
+        const { table, shopId } = classifyUpstashRecord(vecId, meta);
+        const updatedAt = extractRecordUpdatedAt(meta);
+        const orphan = isOrphanRecord(vecId, table, shopId, existingShopIds);
+
+        const ts = tableStats.get(table)!;
+        ts.count += 1;
+        if (updatedAt && (!ts.latestUpdatedAt || updatedAt > ts.latestUpdatedAt)) {
+          ts.latestUpdatedAt = updatedAt;
+        }
+
+        if (orphan) {
+          orphans.totalCount += 1;
+          if (table === 'ledger_entry') orphans.ledgerEntryCount += 1;
+          else if (table === 'menu_item') orphans.menuItemCount += 1;
+          else if (table === 'shop_profile') orphans.shopProfileCount += 1;
+          else orphans.otherCount += 1;
+          if (shopId) orphanShopIdSet.add(shopId);
+        }
+
+        if (shopId && table !== 'user_account' && table !== 'shop_preset') {
+          let shopRow = shopsMap.get(shopId);
+          if (!shopRow) {
+            shopRow = {
+              shopId,
+              shopName: shopNames.get(shopId) || shopId,
+              isOrphan: !existingShopIds.has(shopId),
+              profileCount: 0,
+              menuItemCount: 0,
+              ledgerEntryCount: 0,
+              otherCount: 0,
+              totalRecords: 0,
+              latestUpdatedAt: null,
+            };
+            shopsMap.set(shopId, shopRow);
+          }
+          if (table === 'shop_profile') {
+            shopRow.profileCount += 1;
+            const pName = String(meta.shopNameEn || meta.shopNameTa || '').trim();
+            if (pName) shopRow.shopName = pName;
+          } else if (table === 'menu_item') {
+            shopRow.menuItemCount += 1;
+          } else if (table === 'ledger_entry') {
+            shopRow.ledgerEntryCount += 1;
+          } else {
+            shopRow.otherCount += 1;
+          }
+          shopRow.totalRecords += 1;
+          if (updatedAt && (!shopRow.latestUpdatedAt || updatedAt > shopRow.latestUpdatedAt)) {
+            shopRow.latestUpdatedAt = updatedAt;
+          }
+        }
+      }
+
+      pages += 1;
+      if (!page.nextCursor || page.nextCursor === '' || page.nextCursor === '0') {
+        break;
+      }
+      cursor = String(page.nextCursor);
+      if (pages >= MAX_SCAN_PAGES) {
+        truncated = true;
+      }
+    }
+
+    const tables = UPSTASH_TABLE_DEFS.filter(
+      (def) => def.table !== 'other' || (tableStats.get('other')?.count || 0) > 0
+    ).map((def) => {
+      const st = tableStats.get(def.table)!;
+      return {
+        table: def.table,
+        labelEn: def.labelEn,
+        labelTa: def.labelTa,
+        prefixPattern: def.prefixPattern,
+        count: st.count,
+        latestUpdatedAt: st.latestUpdatedAt,
+      };
+    });
+
+    const shopsBreakdown = Array.from(shopsMap.values()).sort(
+      (a, b) =>
+        Number(b.isOrphan) - Number(a.isOrphan) ||
+        b.totalRecords - a.totalRecords ||
+        a.shopName.localeCompare(b.shopName)
+    );
+
+    logEvent('info', 'superadmin.upstash_metrics_ok', {
+      selectedNamespace,
+      totalVectorCount,
+      namespaceVectorCount,
+      scannedCount,
+      truncated,
+      shopsCount: shopsBreakdown.length,
+      orphanTotal: orphans.totalCount,
+      orphanLedgerCount: orphans.ledgerEntryCount,
+      durationMs: Date.now() - startedAt,
+    });
+
+    return c.json({
+      ok: true,
+      configured: true,
+      host: getUpstashHost(c),
+      activeNamespace,
+      selectedNamespace,
+      totalVectorCount,
+      namespaceVectorCount,
+      pendingVectorCount,
+      indexSizeBytes,
+      dimension,
+      embeddingModel,
+      similarityFunction,
+      namespaces,
+      tables,
+      shopsBreakdown,
+      orphans: {
+        ...orphans,
+        orphanShopIds: Array.from(orphanShopIdSet).sort(),
+      },
+      scannedCount,
+      truncated,
+      fetchedAt: Date.now(),
+    });
+  } catch (err) {
+    const msg = recordUpstashFailure(c, 'superadmin_metrics', err, { selectedNamespace });
+    return c.json({ error: msg }, 502);
+  }
+});
+
+app.get('/api/superadmin/upstash/records', async (c) => {
+  await ensureCloudAuthLoaded(c);
+  const claims = await verifySessionToken(c, extractBearerToken(c));
+  if (!claims || claims.role !== 'super_admin') {
+    return c.json({ error: 'Super Admin access required.' }, 403);
+  }
+
+  const activeNamespace = getVectorNamespace(c);
+  const namespace = sanitizeNamespaceParam(c.req.query('namespace'), activeNamespace);
+  const rawTable = (c.req.query('table') || 'all').trim();
+  const table: UpstashTableName | 'all' =
+    rawTable === 'all' || VALID_UPSTASH_TABLES.has(rawTable)
+      ? (rawTable as UpstashTableName | 'all')
+      : 'all';
+
+  const rawShopId = (c.req.query('shopId') || '').trim();
+  const shopId = rawShopId && /^[a-zA-Z0-9_-]{1,80}$/.test(rawShopId) ? rawShopId : null;
+  const orphanOnly = c.req.query('orphanOnly') === 'true';
+  const q = (c.req.query('q') || '').trim().slice(0, 80);
+  const qLower = q.toLowerCase();
+
+  const rawLimit = Number(c.req.query('limit') || 25);
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.round(rawLimit))) : 25;
+
+  const rawCursor = (c.req.query('cursor') || '0').trim();
+  let cursor = rawCursor.length > 0 && rawCursor.length <= 200 ? rawCursor : '0';
+
+  const index = getVectorIndex(c);
+  if (!index) {
+    return c.json({
+      ok: true,
+      configured: false,
+      namespace,
+      table,
+      shopId,
+      orphanOnly,
+      q,
+      records: [],
+      nextCursor: null,
+      hasMore: false,
+      scannedCount: 0,
+      fetchedAt: Date.now(),
+    });
+  }
+
+  // Pick the narrowest Upstash key prefix possible to minimize scanned vectors
+  let prefix = '';
+  if (shopId) {
+    if (table === 'user_account') {
+      prefix = 'meta:user:';
+    } else if (table === 'shop_preset') {
+      prefix = 'meta:preset:';
+    } else if (table === 'shop_profile') {
+      prefix = `s:${shopId}:meta:shop`;
+    } else if (table === 'menu_item') {
+      prefix = `s:${shopId}:item:`;
+    } else if (table === 'ledger_entry') {
+      prefix = `s:${shopId}:tx:`;
+    } else {
+      prefix = `s:${shopId}:`;
+    }
+  } else {
+    if (table === 'user_account') {
+      prefix = 'meta:user:';
+    } else if (table === 'shop_preset') {
+      prefix = 'meta:preset:';
+    } else if (table === 'shop_profile' || table === 'menu_item' || table === 'ledger_entry') {
+      prefix = 's:';
+    }
+  }
+
+  const shopNames = buildShopNameLookup();
+  const records: Array<{
+    id: string;
+    table: UpstashTableName;
+    shopId: string | null;
+    shopName: string | null;
+    isOrphan: boolean;
+    summary: string;
+    updatedAt: number | null;
+    metadata: Record<string, unknown>;
+  }> = [];
+
+  const startedAt = Date.now();
+  try {
+    const existingShopIds = await loadExistingShopIdsInNamespace(index, namespace, activeNamespace);
+    let pages = 0;
+    let scannedCount = 0;
+    let nextCursor: string | null = null;
+    let hasMore = false;
+    const MAX_PAGES = 15;
+    const needsFilter =
+      orphanOnly ||
+      Boolean(qLower) ||
+      (table !== 'all' &&
+        !(table === 'user_account' && prefix === 'meta:user:') &&
+        !(table === 'shop_preset' && prefix === 'meta:preset:') &&
+        !(shopId && (table === 'shop_profile' || table === 'menu_item' || table === 'ledger_entry')));
+
+    // When no client-side filtering is needed, ask Upstash directly for `limit` so cursor aligns cleanly
+    const pageLimit = needsFilter ? 100 : limit;
+
+    while (pages < MAX_PAGES && records.length < limit) {
+      const page = await index.range(
+        {
+          cursor,
+          limit: pageLimit,
+          prefix: prefix || undefined,
+          includeMetadata: true,
+          includeVectors: false,
+        },
+        { namespace }
+      );
+
+      const vectors = page.vectors || [];
+      for (const vec of vectors) {
+        scannedCount += 1;
+        const id = String(vec.id);
+        const rawMeta = (vec.metadata || {}) as Record<string, unknown>;
+        const classified = classifyUpstashRecord(id, rawMeta);
+        const orphan = isOrphanRecord(id, classified.table, classified.shopId, existingShopIds);
+
+        if (orphanOnly && !orphan) continue;
+        if (table !== 'all' && classified.table !== table) continue;
+        if (shopId && classified.shopId !== shopId) continue;
+
+        const safeMeta = sanitizeMetadataForInspection(classified.table, rawMeta);
+        const summary = summarizeUpstashRecord(classified.table, id, rawMeta);
+        const shopName =
+          (classified.shopId && shopNames.get(classified.shopId)) ||
+          (typeof rawMeta.shopName === 'string' && rawMeta.shopName) ||
+          (typeof rawMeta.shopNameEn === 'string' && rawMeta.shopNameEn) ||
+          (typeof rawMeta.shopNameTa === 'string' && rawMeta.shopNameTa) ||
+          null;
+
+        if (qLower) {
+          const haystack = `${id} ${summary} ${shopName || ''} ${JSON.stringify(safeMeta)}`.toLowerCase();
+          if (!haystack.includes(qLower)) continue;
+        }
+
+        records.push({
+          id,
+          table: classified.table,
+          shopId: classified.shopId,
+          shopName,
+          isOrphan: orphan,
+          summary,
+          updatedAt: extractRecordUpdatedAt(rawMeta),
+          metadata: safeMeta,
+        });
+
+        if (records.length >= limit) break;
+      }
+
+      pages += 1;
+      const rawNext = page.nextCursor ? String(page.nextCursor) : '';
+      if (!rawNext || rawNext === '0') {
+        nextCursor = null;
+        hasMore = false;
+        break;
+      }
+      cursor = rawNext;
+      nextCursor = rawNext;
+      hasMore = true;
+
+      if (!needsFilter) {
+        // Exact single-page fetch aligned with Upstash cursor
+        break;
+      }
+    }
+
+    logEvent('info', 'superadmin.upstash_records_ok', {
+      namespace,
+      table,
+      shopId,
+      orphanOnly,
+      qLen: q.length,
+      returned: records.length,
+      scannedCount,
+      hasMore,
+      durationMs: Date.now() - startedAt,
+    });
+
+    return c.json({
+      ok: true,
+      configured: true,
+      namespace,
+      table,
+      shopId,
+      orphanOnly,
+      q,
+      records,
+      nextCursor,
+      hasMore,
+      scannedCount,
+      fetchedAt: Date.now(),
+    });
+  } catch (err) {
+    const msg = recordUpstashFailure(c, 'superadmin_records', err, { namespace, table, shopId });
+    return c.json({ error: msg }, 502);
+  }
+});
+
+app.post('/api/superadmin/upstash/orphans/delete', async (c) => {
+  await ensureCloudAuthLoaded(c);
+  const claims = await verifySessionToken(c, extractBearerToken(c));
+  if (!claims || claims.role !== 'super_admin') {
+    return c.json({ error: 'Super Admin access required.' }, 403);
+  }
+
+  const index = getVectorIndex(c);
+  if (!index) {
+    return c.json({ error: 'Upstash Vector is not configured on the server.' }, 503);
+  }
+
+  const body = await readJsonBody(c);
+  const activeNamespace = getVectorNamespace(c);
+  const namespace = sanitizeNamespaceParam(
+    typeof body.namespace === 'string' ? body.namespace : undefined,
+    activeNamespace
+  );
+  const scope: 'ledger_only' | 'all_orphans' =
+    body.scope === 'ledger_only' ? 'ledger_only' : 'all_orphans';
+  const rawShopId = typeof body.shopId === 'string' ? body.shopId.trim() : '';
+  const targetShopId =
+    rawShopId && /^[a-zA-Z0-9_-]{1,80}$/.test(rawShopId) ? rawShopId : null;
+
+  const startedAt = Date.now();
+  try {
+    const existingShopIds = await loadExistingShopIdsInNamespace(index, namespace, activeNamespace);
+
+    if (targetShopId && existingShopIds.has(targetShopId)) {
+      return c.json(
+        { error: 'This shop still has active accounts and cannot be deleted as orphan data.' },
+        400
+      );
+    }
+
+    const prefix = targetShopId
+      ? scope === 'ledger_only'
+        ? `s:${targetShopId}:tx:`
+        : `s:${targetShopId}:`
+      : undefined;
+
+    const idsToDelete: string[] = [];
+    const deletedByTable = {
+      ledger_entry: 0,
+      menu_item: 0,
+      shop_profile: 0,
+      other: 0,
+    };
+
+    let cursor = '0';
+    let pages = 0;
+    let truncated = false;
+    const MAX_SCAN_PAGES = 40;
+
+    while (pages < MAX_SCAN_PAGES) {
+      const page = await index.range(
+        {
+          cursor,
+          limit: 100,
+          prefix,
+          includeMetadata: true,
+          includeVectors: false,
+        },
+        { namespace }
+      );
+
+      for (const vec of page.vectors || []) {
+        const id = String(vec.id);
+        const meta = (vec.metadata || {}) as Record<string, unknown>;
+        const { table, shopId } = classifyUpstashRecord(id, meta);
+
+        if (!isOrphanRecord(id, table, shopId, existingShopIds)) continue;
+        if (targetShopId && shopId !== targetShopId) continue;
+        if (scope === 'ledger_only' && table !== 'ledger_entry') continue;
+
+        idsToDelete.push(id);
+        if (table === 'ledger_entry') deletedByTable.ledger_entry += 1;
+        else if (table === 'menu_item') deletedByTable.menu_item += 1;
+        else if (table === 'shop_profile') deletedByTable.shop_profile += 1;
+        else deletedByTable.other += 1;
+      }
+
+      pages += 1;
+      if (!page.nextCursor || page.nextCursor === '' || page.nextCursor === '0') {
+        break;
+      }
+      cursor = String(page.nextCursor);
+      if (pages >= MAX_SCAN_PAGES) {
+        truncated = true;
+      }
+    }
+
+    const DELETE_BATCH = 100;
+    for (let i = 0; i < idsToDelete.length; i += DELETE_BATCH) {
+      const batch = idsToDelete.slice(i, i + DELETE_BATCH);
+      await index.delete(batch, { namespace });
+    }
+    if (idsToDelete.length > 0) {
+      cachedCaps = null;
+    }
+
+    logEvent('info', 'superadmin.upstash_orphans_deleted', {
+      namespace,
+      scope,
+      shopId: targetShopId,
+      deletedCount: idsToDelete.length,
+      deletedByTable,
+      truncated,
+      durationMs: Date.now() - startedAt,
+    });
+
+    return c.json({
+      ok: true,
+      namespace,
+      scope,
+      shopId: targetShopId,
+      deletedCount: idsToDelete.length,
+      deletedByTable,
+      truncated,
+    });
+  } catch (err) {
+    const msg = recordUpstashFailure(c, 'superadmin_delete_orphans', err, {
+      namespace,
+      scope,
+      shopId: targetShopId,
+    });
     return c.json({ error: msg }, 502);
   }
 });

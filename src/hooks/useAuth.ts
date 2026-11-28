@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { ShopType, UserAccount } from '../types/shop';
-import { apiRequest, apiUrl } from '../utils/api';
+import { apiRequest, apiUrl, emitUpstashError, uiLog } from '../utils/api';
 
 export interface LoginResult {
   ok: boolean;
@@ -28,11 +28,19 @@ export function useAuth() {
         }>('/api/auth/me');
         if (!active) return;
         if (res.authenticated && res.token && res.user) {
+          uiLog('info', 'auth', 'Session restored from cookie', {
+            role: res.user.role,
+            shopId: res.user.shopId,
+          });
           setToken(res.token);
           setUser(res.user);
+        } else {
+          uiLog('info', 'auth', 'No active session to restore');
         }
-      } catch {
-        // Offline or unauthenticated — fall through to Sign In screen
+      } catch (err) {
+        uiLog('warn', 'auth', 'Session restore failed', {
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
       } finally {
         if (active) setRestoring(false);
       }
@@ -99,8 +107,20 @@ export function useAuth() {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
+      const upstashErr = res.headers.get('X-Upstash-Error')?.trim();
+      if (upstashErr) {
+        emitUpstashError(`Upstash error (${upstashErr})`, {
+          operation: '/api/auth/login',
+          status: res.status,
+        });
+      }
       if (!res.ok) {
         const msg = typeof data?.error === 'string' ? data.error : 'Login failed';
+        uiLog('warn', 'auth', 'Login rejected', {
+          status: res.status,
+          needsOtp: Boolean(data?.needsOtp),
+          error: msg,
+        });
         setError(msg);
         return {
           ok: false,
@@ -109,11 +129,18 @@ export function useAuth() {
           error: msg,
         };
       }
+      uiLog('info', 'auth', 'Login succeeded', {
+        role: data?.user?.role,
+        shopId: data?.user?.shopId,
+      });
       setToken(data.token);
       setUser(data.user);
       return { ok: true, user: data.user };
-    } catch {
+    } catch (err) {
       const msg = 'Unable to connect to server';
+      uiLog('error', 'auth', 'Login network failure', {
+        error: err instanceof Error ? err.message : msg,
+      });
       setError(msg);
       return { ok: false, error: msg };
     }
