@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { Index } from '@upstash/vector';
 import { BUILTIN_PRESET_IDS, SHOP_PRESETS } from './data/presets';
-import type { ShopPresetTemplate, UpstashTableName } from './types/shop';
+import type { ShopGenericKind, ShopPresetTemplate, UpstashTableName } from './types/shop';
 
 export type AppBindings = {
   UPSTASH_VECTOR_REST_URL?: string;
@@ -2020,18 +2020,37 @@ app.post('/api/sync/push', async (c) => {
   const hasShopProfile = Boolean(body.shopProfile && typeof body.shopProfile === 'object');
   const rawItems = Array.isArray(body.items) ? body.items : [];
   const rawEntries = Array.isArray(body.entries) ? body.entries : [];
+  const rawGenericRecords = Array.isArray(body.genericRecords) ? body.genericRecords : [];
   const rawDeletedIds = Array.isArray(body.deletedIds) ? body.deletedIds : [];
+
+  const modifiesRestrictedGeneric =
+    rawGenericRecords.some((rec: unknown) => {
+      if (!rec || typeof rec !== 'object') return false;
+      const kind = (rec as Record<string, unknown>).kind;
+      return kind === 'contact';
+    }) ||
+    rawDeletedIds.some(
+      (id: unknown) =>
+        typeof id === 'string' &&
+        !id.startsWith('tx:') &&
+        !id.startsWith('gen:todo:')
+    );
 
   const modifiesCatalog =
     hasShopProfile ||
     rawItems.length > 0 ||
-    rawDeletedIds.some((id: unknown) => typeof id === 'string' && !id.startsWith('tx:'));
+    modifiesRestrictedGeneric;
 
   if (modifiesCatalog && !isShopManager) {
-    return c.json({ error: 'Only Shop Admin can sync product catalog or preset changes.' }, 403);
+    return c.json({ error: 'Only Shop Admin can sync catalog, contacts, or delete categories.' }, 403);
   }
 
-  if (rawItems.length > 300 || rawEntries.length > 500 || rawDeletedIds.length > 300) {
+  if (
+    rawItems.length > 300 ||
+    rawEntries.length > 500 ||
+    rawGenericRecords.length > 500 ||
+    rawDeletedIds.length > 300
+  ) {
     return c.json({ error: 'Sync batch exceeds allowed size limits.' }, 400);
   }
 
@@ -2147,10 +2166,112 @@ app.post('/api/sync/push', async (c) => {
     });
   }
 
+  const VALID_GENERIC_CONTACT_CATS = new Set([
+    'supplier',
+    'delivery',
+    'service',
+    'staff',
+    'customer',
+    'other',
+  ]);
+
+  for (const raw of rawGenericRecords) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rec = raw as Record<string, unknown>;
+    const kind = rec.kind as ShopGenericKind;
+    if (kind !== 'todo' && kind !== 'expense_category' && kind !== 'contact') continue;
+    if (!isValidString(rec.id, 64) || !/^[a-zA-Z0-9_-]+$/.test(rec.id)) continue;
+    const payload =
+      rec.data && typeof rec.data === 'object' && !Array.isArray(rec.data)
+        ? (rec.data as Record<string, unknown>)
+        : null;
+    if (!payload) continue;
+
+    const updatedAt = isFiniteNonNegNumber(rec.updatedAt, Number.MAX_SAFE_INTEGER)
+      ? rec.updatedAt
+      : Date.now();
+
+    let safeData: Record<string, unknown> | null = null;
+    let searchText = '';
+
+    if (kind === 'expense_category') {
+      const nameTa = isValidString(payload.nameTa, 80) ? payload.nameTa.trim() : '';
+      const nameEn = isValidString(payload.nameEn, 80) ? payload.nameEn.trim() : '';
+      if (!nameTa && !nameEn) continue;
+      safeData = {
+        id: rec.id,
+        nameTa: nameTa || nameEn,
+        nameEn: nameEn || nameTa,
+        sortOrder: isFiniteNonNegNumber(payload.sortOrder, 10_000) ? payload.sortOrder : 0,
+        updatedAt,
+      };
+      searchText = `expense_category ${safeData.nameTa} ${safeData.nameEn}`;
+    } else if (kind === 'todo') {
+      const text = isValidString(payload.text, 100) ? payload.text.trim() : '';
+      if (!text) continue;
+      const phase = payload.phase === 'close' ? 'close' : 'open';
+      const dateKey =
+        typeof payload.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.dateKey)
+          ? payload.dateKey
+          : undefined;
+      safeData = {
+        id: rec.id,
+        text,
+        done: Boolean(payload.done),
+        phase,
+        dateKey,
+        createdAt: isFiniteNonNegNumber(payload.createdAt, Number.MAX_SAFE_INTEGER)
+          ? payload.createdAt
+          : updatedAt,
+      };
+      searchText = `todo ${phase} ${text}`;
+    } else if (kind === 'contact') {
+      const name = isValidString(payload.name, 80) ? payload.name.trim() : '';
+      const phone = isValidString(payload.phone, 24) ? payload.phone.trim() : '';
+      if (!name || !phone) continue;
+      const altPhone = isValidString(payload.altPhone, 24) ? payload.altPhone.trim() : '';
+      const rawCat = typeof payload.category === 'string' ? payload.category : 'other';
+      const category = VALID_GENERIC_CONTACT_CATS.has(rawCat) ? rawCat : 'other';
+      const note = isValidString(payload.note, 200) ? payload.note.trim() : '';
+      safeData = {
+        id: rec.id,
+        name,
+        phone,
+        altPhone,
+        category,
+        note,
+        pinned: Boolean(payload.pinned),
+        createdAt: isFiniteNonNegNumber(payload.createdAt, Number.MAX_SAFE_INTEGER)
+          ? payload.createdAt
+          : updatedAt,
+        updatedAt,
+      };
+      searchText = `contact ${category} ${name} ${phone} ${note}`;
+    }
+
+    if (!safeData) continue;
+
+    toUpsert.push({
+      id: `${shopPrefix}gen:${kind}:${rec.id}`,
+      text: searchText.slice(0, 300),
+      metadata: {
+        recordType: 'shop_generic',
+        shopId: claims.shopId,
+        kind,
+        id: rec.id,
+        dataJson: JSON.stringify(safeData),
+        updatedAt,
+      },
+    });
+  }
+
   const validDeleteIds: string[] = (rawDeletedIds as unknown[])
     .filter(
       (id: unknown): id is string =>
-        typeof id === 'string' && id.length <= 80 && /^(tx|item):[a-zA-Z0-9_-]+$/.test(id)
+        typeof id === 'string' &&
+        id.length <= 100 &&
+        (/^(tx|item):[a-zA-Z0-9_-]+$/.test(id) ||
+          /^gen:(todo|expense_category|contact):[a-zA-Z0-9_-]+$/.test(id))
     )
     .map((id: string) => `${shopPrefix}${id}`);
 
@@ -2205,6 +2326,12 @@ app.get('/api/sync/pull', async (c) => {
     let shopProfile: Record<string, unknown> | null = null;
     const items: Record<string, unknown>[] = [];
     const entries: Record<string, unknown>[] = [];
+    const genericRecords: Array<{
+      id: string;
+      kind: ShopGenericKind;
+      updatedAt: number;
+      data: Record<string, unknown>;
+    }> = [];
 
     let cursor = '0';
     let pages = 0;
@@ -2270,6 +2397,35 @@ app.get('/api/sync/pull', async (c) => {
             timestamp: Number(meta.timestamp) || Date.now(),
             updatedAt: Number(meta.updatedAt) || Date.now(),
           });
+        } else if (vec.id.startsWith(`${shopPrefix}gen:`) || meta.recordType === 'shop_generic') {
+          const rest = vec.id.startsWith(`${shopPrefix}gen:`)
+            ? vec.id.slice(`${shopPrefix}gen:`.length)
+            : '';
+          const colonIdx = rest.indexOf(':');
+          const idKind = colonIdx > 0 ? rest.slice(0, colonIdx) : '';
+          const idKey = colonIdx > 0 ? rest.slice(colonIdx + 1) : '';
+          const rawKind = typeof meta.kind === 'string' ? meta.kind : idKind;
+          if (rawKind !== 'todo' && rawKind !== 'expense_category' && rawKind !== 'contact') {
+            continue;
+          }
+          let parsedData: Record<string, unknown> | null = null;
+          if (typeof meta.dataJson === 'string' && meta.dataJson.length > 0) {
+            try {
+              const obj = JSON.parse(meta.dataJson);
+              if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                parsedData = obj as Record<string, unknown>;
+              }
+            } catch {
+              parsedData = null;
+            }
+          }
+          if (!parsedData) continue;
+          genericRecords.push({
+            id: String(meta.id || idKey),
+            kind: rawKind,
+            updatedAt: Number(meta.updatedAt) || Date.now(),
+            data: parsedData,
+          });
         }
       }
 
@@ -2278,12 +2434,14 @@ app.get('/api/sync/pull', async (c) => {
       cursor = String(page.nextCursor);
     }
 
-    const totalRecords = items.length + entries.length + (shopProfile ? 1 : 0);
+    const totalRecords =
+      items.length + entries.length + genericRecords.length + (shopProfile ? 1 : 0);
     logEvent('info', 'upstash.sync_pull_ok', {
       namespace,
       shopId: claims.shopId,
       itemsCount: items.length,
       entriesCount: entries.length,
+      genericRecordsCount: genericRecords.length,
       hasProfile: Boolean(shopProfile),
       totalRecords,
     });
@@ -2292,6 +2450,7 @@ app.get('/api/sync/pull', async (c) => {
       shopProfile,
       items,
       entries,
+      genericRecords,
       totalRecords,
       pulledAt: Date.now(),
     });
@@ -2342,6 +2501,12 @@ const UPSTASH_TABLE_DEFS: ReadonlyArray<{
     prefixPattern: 's:*:tx:*',
   },
   {
+    table: 'shop_generic',
+    labelEn: 'Shop Generic (Todos, Categories, Contacts)',
+    labelTa: 'பொது பதிவுகள் (Todo, வகைகள், தொடர்புகள்)',
+    prefixPattern: 's:*:gen:*',
+  },
+  {
     table: 'other',
     labelEn: 'Other Records',
     labelTa: 'மற்ற பதிவுகள்',
@@ -2376,6 +2541,8 @@ function classifyUpstashRecord(
     table = 'menu_item';
   } else if (/^s:[^:]+:tx:/.test(id) || meta.recordType === 'ledger_entry') {
     table = 'ledger_entry';
+  } else if (/^s:[^:]+:gen:/.test(id) || meta.recordType === 'shop_generic') {
+    table = 'shop_generic';
   }
 
   let shopId: string | null =
@@ -2419,6 +2586,15 @@ function sanitizeMetadataForInspection(
         continue;
       } catch {
         safe.presetJson = v;
+        continue;
+      }
+    }
+    if (k === 'dataJson' && typeof v === 'string' && v.length > 0) {
+      try {
+        safe.data = JSON.parse(v);
+        continue;
+      } catch {
+        safe.dataJson = v;
         continue;
       }
     }
@@ -2477,6 +2653,33 @@ function summarizeUpstashRecord(
     const cat = String(meta.categoryNameEn || meta.categoryNameTa || meta.source || '');
     const note = typeof meta.note === 'string' && meta.note.trim() ? ` — ${meta.note.trim()}` : '';
     return `${kind} · ₹${amount} · ${mode}${cat ? ` · ${cat}` : ''}${note}`.slice(0, 140);
+  }
+  if (table === 'shop_generic') {
+    const kind = String(meta.kind || 'generic');
+    let parsed: Record<string, unknown> = {};
+    if (typeof meta.dataJson === 'string' && meta.dataJson.length > 0) {
+      try {
+        parsed = JSON.parse(meta.dataJson) as Record<string, unknown>;
+      } catch {
+        parsed = {};
+      }
+    }
+    if (kind === 'expense_category') {
+      const label = String(parsed.nameEn || parsed.nameTa || meta.id || id);
+      return `[expense_category] ${label}`.slice(0, 140);
+    }
+    if (kind === 'todo') {
+      const phase = parsed.phase === 'close' ? 'close' : 'open';
+      const text = String(parsed.text || meta.id || id);
+      return `[todo · ${phase}] ${text}`.slice(0, 140);
+    }
+    if (kind === 'contact') {
+      const name = String(parsed.name || meta.id || id);
+      const phone = String(parsed.phone || '');
+      const cat = String(parsed.category || '');
+      return `[contact${cat ? ` · ${cat}` : ''}] ${name}${phone ? ` · ${phone}` : ''}`.slice(0, 140);
+    }
+    return `[${kind}] ${id}`;
   }
   const rtype = typeof meta.recordType === 'string' ? meta.recordType : 'unknown';
   return `${rtype} · ${id}`;
@@ -2547,7 +2750,12 @@ function isOrphanRecord(
   existingShopIds: Set<string>
 ): boolean {
   if (table === 'user_account' || table === 'shop_preset') return false;
-  if (table === 'shop_profile' || table === 'menu_item' || table === 'ledger_entry') {
+  if (
+    table === 'shop_profile' ||
+    table === 'menu_item' ||
+    table === 'ledger_entry' ||
+    table === 'shop_generic'
+  ) {
     return !shopId || !existingShopIds.has(shopId);
   }
   if (shopId) return !existingShopIds.has(shopId);
@@ -2592,6 +2800,7 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
         ledgerEntryCount: 0,
         menuItemCount: 0,
         shopProfileCount: 0,
+        shopGenericCount: 0,
         otherCount: 0,
         orphanShopIds: [],
       },
@@ -2668,6 +2877,7 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
         profileCount: number;
         menuItemCount: number;
         ledgerEntryCount: number;
+        genericCount: number;
         otherCount: number;
         totalRecords: number;
         latestUpdatedAt: number | null;
@@ -2680,6 +2890,7 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
       ledgerEntryCount: 0,
       menuItemCount: 0,
       shopProfileCount: 0,
+      shopGenericCount: 0,
       otherCount: 0,
     };
 
@@ -2720,6 +2931,7 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
           if (table === 'ledger_entry') orphans.ledgerEntryCount += 1;
           else if (table === 'menu_item') orphans.menuItemCount += 1;
           else if (table === 'shop_profile') orphans.shopProfileCount += 1;
+          else if (table === 'shop_generic') orphans.shopGenericCount += 1;
           else orphans.otherCount += 1;
           if (shopId) orphanShopIdSet.add(shopId);
         }
@@ -2734,6 +2946,7 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
               profileCount: 0,
               menuItemCount: 0,
               ledgerEntryCount: 0,
+              genericCount: 0,
               otherCount: 0,
               totalRecords: 0,
               latestUpdatedAt: null,
@@ -2748,6 +2961,8 @@ app.get('/api/superadmin/upstash/metrics', async (c) => {
             shopRow.menuItemCount += 1;
           } else if (table === 'ledger_entry') {
             shopRow.ledgerEntryCount += 1;
+          } else if (table === 'shop_generic') {
+            shopRow.genericCount += 1;
           } else {
             shopRow.otherCount += 1;
           }
@@ -2889,6 +3104,8 @@ app.get('/api/superadmin/upstash/records', async (c) => {
       prefix = `s:${shopId}:item:`;
     } else if (table === 'ledger_entry') {
       prefix = `s:${shopId}:tx:`;
+    } else if (table === 'shop_generic') {
+      prefix = `s:${shopId}:gen:`;
     } else {
       prefix = `s:${shopId}:`;
     }
@@ -2897,7 +3114,12 @@ app.get('/api/superadmin/upstash/records', async (c) => {
       prefix = 'meta:user:';
     } else if (table === 'shop_preset') {
       prefix = 'meta:preset:';
-    } else if (table === 'shop_profile' || table === 'menu_item' || table === 'ledger_entry') {
+    } else if (
+      table === 'shop_profile' ||
+      table === 'menu_item' ||
+      table === 'ledger_entry' ||
+      table === 'shop_generic'
+    ) {
       prefix = 's:';
     }
   }
@@ -2928,7 +3150,13 @@ app.get('/api/superadmin/upstash/records', async (c) => {
       (table !== 'all' &&
         !(table === 'user_account' && prefix === 'meta:user:') &&
         !(table === 'shop_preset' && prefix === 'meta:preset:') &&
-        !(shopId && (table === 'shop_profile' || table === 'menu_item' || table === 'ledger_entry')));
+        !(
+          shopId &&
+          (table === 'shop_profile' ||
+            table === 'menu_item' ||
+            table === 'ledger_entry' ||
+            table === 'shop_generic')
+        ));
 
     // When no client-side filtering is needed, ask Upstash directly for `limit` so cursor aligns cleanly
     const pageLimit = needsFilter ? 100 : limit;
@@ -3080,6 +3308,7 @@ app.post('/api/superadmin/upstash/orphans/delete', async (c) => {
       ledger_entry: 0,
       menu_item: 0,
       shop_profile: 0,
+      shop_generic: 0,
       other: 0,
     };
 
@@ -3113,6 +3342,7 @@ app.post('/api/superadmin/upstash/orphans/delete', async (c) => {
         if (table === 'ledger_entry') deletedByTable.ledger_entry += 1;
         else if (table === 'menu_item') deletedByTable.menu_item += 1;
         else if (table === 'shop_profile') deletedByTable.shop_profile += 1;
+        else if (table === 'shop_generic') deletedByTable.shop_generic += 1;
         else deletedByTable.other += 1;
       }
 

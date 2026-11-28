@@ -62,6 +62,7 @@ const TABLE_LABELS: Record<UpstashTableName, { en: string; ta: string }> = {
   shop_profile: { en: 'Shop Profiles', ta: 'கடை விவரங்கள்' },
   menu_item: { en: 'Menu Products', ta: 'பொருட்கள் பட்டியல்' },
   ledger_entry: { en: 'Ledger Entries', ta: 'கணக்கு & பில் பதிவுகள்' },
+  shop_generic: { en: 'Generic (Todos, Categories, Contacts)', ta: 'பொது (Todo, வகைகள், தொடர்புகள்)' },
   other: { en: 'Other Records', ta: 'மற்ற பதிவுகள்' },
 };
 
@@ -475,8 +476,8 @@ export function SuperAdminUpstashPanel({
                       ? 'அனாதை பதிவுகள் எதுவும் இல்லை — அனைத்து கணக்கு மற்றும் பொருள் பதிவுகளும் செயலில் உள்ள கடைகளுடன் இணைக்கப்பட்டுள்ளன.'
                       : 'No orphan records found — all ledger entries, products, and profiles belong to existing shops.'
                     : lang === 'ta'
-                      ? `செயலில் இல்லாத கடைகளுக்குச் சொந்தமான ${orphans.totalCount} பதிவுகள் கண்டறியப்பட்டன (கணக்கு பதிவுகள்: ${orphans.ledgerEntryCount}, பொருட்கள்: ${orphans.menuItemCount}, கடை விவரம்: ${orphans.shopProfileCount}).`
-                      : `Found ${orphans.totalCount} orphan record${orphans.totalCount === 1 ? '' : 's'} without an existing shop (Ledger entries: ${orphans.ledgerEntryCount}, Products: ${orphans.menuItemCount}, Profiles: ${orphans.shopProfileCount}${orphans.otherCount > 0 ? `, Other: ${orphans.otherCount}` : ''}).`}
+                      ? `செயலில் இல்லாத கடைகளுக்குச் சொந்தமான ${orphans.totalCount} பதிவுகள் கண்டறியப்பட்டன (கணக்கு பதிவுகள்: ${orphans.ledgerEntryCount}, பொருட்கள்: ${orphans.menuItemCount}, கடை விவரம்: ${orphans.shopProfileCount}, பொது: ${orphans.shopGenericCount || 0}).`
+                      : `Found ${orphans.totalCount} orphan record${orphans.totalCount === 1 ? '' : 's'} without an existing shop (Ledger entries: ${orphans.ledgerEntryCount}, Products: ${orphans.menuItemCount}, Profiles: ${orphans.shopProfileCount}, Generic: ${orphans.shopGenericCount || 0}${orphans.otherCount > 0 ? `, Other: ${orphans.otherCount}` : ''}).`}
                 </p>
               </div>
             </div>
@@ -685,6 +686,7 @@ export function SuperAdminUpstashPanel({
                   <th className="py-2.5 px-4">{lang === 'ta' ? 'கடை' : 'Shop'}</th>
                   <th className="py-2.5 px-2.5 text-right">{lang === 'ta' ? 'பொருட்கள்' : 'Products'}</th>
                   <th className="py-2.5 px-2.5 text-right">{lang === 'ta' ? 'கணக்கு' : 'Ledger'}</th>
+                  <th className="py-2.5 px-2.5 text-right hidden sm:table-cell">{lang === 'ta' ? 'பொது' : 'Generic'}</th>
                   <th className="py-2.5 px-2.5 text-right">{lang === 'ta' ? 'மொத்தம்' : 'Total'}</th>
                   <th className="py-2.5 px-4 text-right">{lang === 'ta' ? 'செயல்' : 'Action'}</th>
                 </tr>
@@ -719,6 +721,9 @@ export function SuperAdminUpstashPanel({
                       </td>
                       <td className="py-3 px-2.5 text-right font-mono tabular-nums text-slate-700">
                         {shop.ledgerEntryCount}
+                      </td>
+                      <td className="py-3 px-2.5 text-right hidden sm:table-cell font-mono tabular-nums text-slate-700">
+                        {shop.genericCount || 0}
                       </td>
                       <td className="py-3 px-2.5 text-right font-mono tabular-nums font-bold text-slate-900">
                         {shop.totalRecords}

@@ -46,6 +46,7 @@ interface AuthScreenProps {
     newPassword: string
   ) => Promise<{ ok: boolean; user?: UserAccount; error?: string }>;
   onNotify: (msg: string) => void;
+  topBanner?: React.ReactNode;
 }
 
 export function AuthScreen({
@@ -61,6 +62,7 @@ export function AuthScreen({
   onRequestPasswordReset,
   onResetPasswordWithOtp,
   onNotify,
+  topBanner,
 }: AuthScreenProps) {
   const t = getText(lang);
   const [mode, setMode] = useState<AuthMode>('login');
@@ -211,6 +213,8 @@ export function AuthScreen({
           </button>
         </div>
       </header>
+
+      {topBanner}
 
       {/* Main Centered Auth Container */}
       <main className="flex-1 flex items-center justify-center px-4 py-8">

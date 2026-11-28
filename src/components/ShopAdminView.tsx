@@ -15,8 +15,11 @@ import {
   KeyRound,
   RefreshCw,
   HardDrive,
+  Tag,
+  RotateCcw,
 } from 'lucide-react';
 import type {
+  ExpenseCategory,
   Language,
   MenuItem,
   PaymentMode,
@@ -28,7 +31,7 @@ import type {
   UserAccount,
   ShopContact,
 } from '../types/shop';
-import type { ContactInput } from '../hooks/useImportantContacts';
+import type { ContactInput } from '../hooks/useShopGenericTable';
 import { formatInr, getText } from '../data/i18n';
 import { ProductEditorModal } from './SheetsAndModals';
 import { ShopStaffPanel } from './ShopStaffPanel';
@@ -43,6 +46,8 @@ interface ShopAdminViewProps {
   profile: ShopProfile;
   products: MenuItem[];
   categories: ProductCategory[];
+  expenseCategories: ExpenseCategory[];
+  entriesCount: number;
   presetsList: ShopPresetTemplate[];
   presetsMap: Record<string, ShopPresetTemplate>;
   syncInfo: SyncStatusInfo;
@@ -56,6 +61,10 @@ interface ShopAdminViewProps {
     patch: Partial<Pick<MenuItem, 'nameTa' | 'nameEn' | 'price' | 'category'>>
   ) => void;
   onDeleteProduct: (productId: string) => void;
+  onAddExpenseCategory: (input: { nameTa: string; nameEn: string }) => ExpenseCategory | null;
+  onUpdateExpenseCategory: (id: string, patch: { nameTa?: string; nameEn?: string }) => void;
+  onDeleteExpenseCategory: (id: string) => void;
+  onResetExpenseCategories: () => void;
   onUpdateProfile: (
     patch: Partial<Pick<ShopProfile, 'shopNameTa' | 'shopNameEn' | 'defaultPaymentMode' | 'autoSync'>>
   ) => void;
@@ -81,7 +90,13 @@ interface ShopAdminViewProps {
   onNotify: (msg: string) => void;
 }
 
-type AdminSection = 'products' | 'staff' | 'contacts' | 'presets' | 'sync';
+type AdminSection =
+  | 'products'
+  | 'expense_categories'
+  | 'staff'
+  | 'contacts'
+  | 'presets'
+  | 'sync';
 
 export function ShopAdminView({
   lang,
@@ -90,6 +105,8 @@ export function ShopAdminView({
   profile,
   products,
   categories,
+  expenseCategories,
+  entriesCount,
   presetsList,
   presetsMap,
   syncInfo,
@@ -100,6 +117,10 @@ export function ShopAdminView({
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
+  onAddExpenseCategory,
+  onUpdateExpenseCategory,
+  onDeleteExpenseCategory,
+  onResetExpenseCategories,
   onUpdateProfile,
   onApplyPreset,
   onBackupToCloud,
@@ -128,6 +149,15 @@ export function ShopAdminView({
   const [addingProduct, setAddingProduct] = useState(false);
   const [inlinePriceDrafts, setInlinePriceDrafts] = useState<Record<string, string>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Expense category management state
+  const [newExpCatTa, setNewExpCatTa] = useState('');
+  const [newExpCatEn, setNewExpCatEn] = useState('');
+  const [editingExpCatId, setEditingExpCatId] = useState<string | null>(null);
+  const [editExpCatTa, setEditExpCatTa] = useState('');
+  const [editExpCatEn, setEditExpCatEn] = useState('');
+  const [confirmDeleteExpCatId, setConfirmDeleteExpCatId] = useState<string | null>(null);
+  const [confirmResetExpCats, setConfirmResetExpCats] = useState(false);
 
   const [pendingPreset, setPendingPreset] = useState<ShopType | null>(null);
   const [shopNameTa, setShopNameTa] = useState(profile.shopNameTa);
@@ -265,6 +295,7 @@ export function ShopAdminView({
         {(
           [
             { id: 'products', label: lang === 'ta' ? 'பொருட்கள் & விலை' : 'Products' },
+            { id: 'expense_categories', label: lang === 'ta' ? 'செலவு வகைகள்' : 'Expense Categories' },
             { id: 'staff', label: t.staffOtpTab },
             { id: 'contacts', label: t.contactsTitle },
             { id: 'presets', label: lang === 'ta' ? 'கடை & அமைப்பு' : 'Shop & Settings' },
@@ -285,6 +316,268 @@ export function ShopAdminView({
           </button>
         ))}
       </div>
+
+      {/* TAB: EXPENSE CATEGORIES MANAGEMENT (ADD / EDIT / DELETE) */}
+      {section === 'expense_categories' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newExpCatTa.trim() && !newExpCatEn.trim()) return;
+              const created = onAddExpenseCategory({
+                nameTa: newExpCatTa.trim(),
+                nameEn: newExpCatEn.trim(),
+              });
+              if (created) {
+                setNewExpCatTa('');
+                setNewExpCatEn('');
+                onNotify(
+                  lang === 'ta'
+                    ? 'புதிய செலவு வகை சேர்க்கப்பட்டது'
+                    : 'Expense category added'
+                );
+              }
+            }}
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Tag className="w-4 h-4 text-[#0D6E52]" />
+                <h3 className="text-base font-semibold text-slate-900">
+                  {lang === 'ta' ? 'செலவு வகைகள் நிர்வாகம்' : 'Manage Expense Categories'}
+                </h3>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-slate-500">
+                {expenseCategories.length} {lang === 'ta' ? 'வகைகள்' : 'categories'}
+              </span>
+            </div>
+
+            <div className="grid sm:grid-cols-12 gap-2.5">
+              <input
+                type="text"
+                maxLength={80}
+                value={newExpCatTa}
+                onChange={(e) => setNewExpCatTa(e.target.value)}
+                placeholder={lang === 'ta' ? 'தமிழ் பெயர் (எ.கா. தண்ணீர் கேன்)' : 'Tamil name (optional)'}
+                className="sm:col-span-5 min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              />
+              <input
+                type="text"
+                maxLength={80}
+                value={newExpCatEn}
+                onChange={(e) => setNewExpCatEn(e.target.value)}
+                placeholder={lang === 'ta' ? 'English name (விருப்பம்)' : 'English name (e.g. Water Can)'}
+                className="sm:col-span-5 min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              />
+              <button
+                type="submit"
+                disabled={!newExpCatTa.trim() && !newExpCatEn.trim()}
+                className="sm:col-span-2 min-h-[44px] px-4 rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
+              </button>
+            </div>
+          </form>
+
+          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            {expenseCategories.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-2">
+                <p className="text-sm font-medium text-slate-600">
+                  {lang === 'ta' ? 'செலவு வகைகள் எதுவும் இல்லை' : 'No expense categories configured'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetExpenseCategories();
+                    onNotify(
+                      lang === 'ta'
+                        ? 'முன்-அமைப்பு செலவு வகைகள் மீட்டமைக்கப்பட்டன'
+                        : 'Default expense categories restored'
+                    );
+                  }}
+                  className="min-h-[40px] px-4 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{lang === 'ta' ? 'இயல்பு வகைகளை ஏற்று' : 'Restore Default Categories'}</span>
+                </button>
+              </div>
+            ) : (
+              expenseCategories.map((cat) => {
+                const isEditing = editingExpCatId === cat.id;
+                const isConfirmDel = confirmDeleteExpCatId === cat.id;
+
+                if (isEditing) {
+                  return (
+                    <div key={cat.id} className="p-3.5 sm:px-4 bg-emerald-50/40 space-y-2.5">
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={editExpCatTa}
+                          onChange={(e) => setEditExpCatTa(e.target.value)}
+                          placeholder={lang === 'ta' ? 'தமிழ் பெயர்' : 'Tamil name'}
+                          className="w-full min-h-[40px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                        />
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={editExpCatEn}
+                          onChange={(e) => setEditExpCatEn(e.target.value)}
+                          placeholder={lang === 'ta' ? 'English name' : 'English name'}
+                          className="w-full min-h-[40px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                        />
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingExpCatId(null)}
+                          className="min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!editExpCatTa.trim() && !editExpCatEn.trim()}
+                          onClick={() => {
+                            onUpdateExpenseCategory(cat.id, {
+                              nameTa: editExpCatTa.trim(),
+                              nameEn: editExpCatEn.trim(),
+                            });
+                            setEditingExpCatId(null);
+                            onNotify(
+                              lang === 'ta'
+                                ? 'செலவு வகை புதுப்பிக்கப்பட்டது'
+                                : 'Expense category updated'
+                            );
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-lg bg-[#0D6E52] hover:bg-[#09543E] text-white text-xs font-semibold disabled:opacity-40 inline-flex items-center gap-1"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{t.save}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={cat.id}
+                    className="p-3.5 sm:px-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{cat.nameTa}</p>
+                      {cat.nameEn !== cat.nameTa && (
+                        <p className="text-xs text-slate-500 truncate mt-0.5">{cat.nameEn}</p>
+                      )}
+                    </div>
+
+                    {isConfirmDel ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteExpCatId(null)}
+                          className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteExpenseCategory(cat.id);
+                            setConfirmDeleteExpCatId(null);
+                            onNotify(
+                              lang === 'ta'
+                                ? `${cat.nameTa} நீக்கப்பட்டது`
+                                : `Deleted ${cat.nameEn}`
+                            );
+                          }}
+                          className="min-h-[38px] px-3 rounded-lg bg-rose-700 text-white text-xs font-semibold"
+                        >
+                          {t.delete}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteExpCatId(null);
+                            setEditingExpCatId(cat.id);
+                            setEditExpCatTa(cat.nameTa);
+                            setEditExpCatEn(cat.nameEn);
+                          }}
+                          aria-label={lang === 'ta' ? 'வகை திருத்து' : 'Edit category'}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingExpCatId(null);
+                            setConfirmDeleteExpCatId(cat.id);
+                          }}
+                          aria-label={lang === 'ta' ? 'வகை நீக்கு' : 'Delete category'}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 text-rose-700 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {expenseCategories.length > 0 && (
+            <div className="flex justify-end">
+              {confirmResetExpCats ? (
+                <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                  <span className="text-xs text-slate-700">
+                    {lang === 'ta'
+                      ? 'இயல்பு செலவு வகைகளை மீட்டமைக்கவா?'
+                      : 'Reset expense categories to preset defaults?'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetExpCats(false)}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetExpenseCategories();
+                      setConfirmResetExpCats(false);
+                      onNotify(
+                        lang === 'ta'
+                          ? 'இயல்பு செலவு வகைகள் மீட்டமைக்கப்பட்டன'
+                          : 'Default expense categories restored'
+                      );
+                    }}
+                    className="min-h-[34px] px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                  >
+                    {lang === 'ta' ? 'மீட்டமை' : 'Reset'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetExpCats(true)}
+                  className="min-h-[38px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{lang === 'ta' ? 'இயல்பு வகைகளை மீட்டமை' : 'Reset Preset Defaults'}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB: STAFF & OTP MANAGEMENT */}
       {section === 'staff' && (
@@ -748,61 +1041,64 @@ export function ShopAdminView({
           </div>
 
           <div className="space-y-4">
-            {/* NON-CLOUD LOCAL DATA BACKUP (CONTACTS & DAILY TODO LIST) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+            {/* UNIFIED FULL SHOP BACKUP & EXPORT (HANDLES EVERYTHING) */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
               <div className="flex items-start gap-2.5">
                 <HardDrive className="w-5 h-5 text-[#0D6E52] shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <h3 className="text-base font-semibold text-slate-900">
                     {t.localBackupTitle}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                     {t.localBackupDesc}
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-600">
-                {t.localBackupIncluded}:{' '}
-                <span className="font-mono tabular-nums font-semibold text-slate-900">
-                  {contacts.length}
-                </span>{' '}
-                {t.contactsCountLabel}
-                <span aria-hidden="true"> · </span>
-                <span className="font-mono tabular-nums font-semibold text-slate-900">
-                  {localTodosCount}
-                </span>{' '}
-                {t.dailyChecksCountLabel}
-              </p>
-
-              <button
-                type="button"
-                onClick={onOpenLocalBackup}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition-all"
-              >
-                <HardDrive className="w-4 h-4" />
-                <span>{t.localBackupTitle}</span>
-              </button>
-            </div>
-
-            {/* FULL OFFLINE JSON BACKUP (PRODUCTS, LEDGER, CONTACTS & DAILY TODO LIST) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  {lang === 'ta' ? 'முழு ஆஃப்லைன் JSON பேக்கப்' : 'Full Offline JSON Backup'}
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  {lang === 'ta'
-                    ? 'பொருட்கள், கணக்குகள், முக்கிய தொடர்புகள் மற்றும் தினசரி சரிபார்ப்பு (Todo) அனைத்தையும் ஒரே JSON கோப்பாக சேமித்து மீட்டெடுக்கலாம்.'
-                    : 'Download or restore a complete offline JSON copy including products, ledger entries, important contacts, and your daily todo list.'}
-                </p>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {lang === 'ta' ? 'பொருட்கள்' : 'Products'}
+                  </p>
+                  <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {products.length}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {lang === 'ta' ? 'கணக்கு' : 'Ledger'}
+                  </p>
+                  <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {entriesCount}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {lang === 'ta' ? 'வகைகள்' : 'Categories'}
+                  </p>
+                  <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {expenseCategories.length}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                  <p className="text-[10px] text-slate-500 truncate">{t.contactsCountLabel}</p>
+                  <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {contacts.length}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                  <p className="text-[10px] text-slate-500 truncate">{t.dailyChecksCountLabel}</p>
+                  <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {localTodosCount}
+                  </p>
+                </div>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={handleDownloadJson}
-                  className="min-h-[46px] px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2"
+                  className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition-all"
                 >
                   <Download className="w-4 h-4" />
                   <span>{t.exportJson}</span>
@@ -819,11 +1115,24 @@ export function ShopAdminView({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/json"
+                  accept="application/json,.json"
                   onChange={handleImportFile}
                   className="hidden"
                 />
               </div>
+
+              <button
+                type="button"
+                onClick={onOpenLocalBackup}
+                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <HardDrive className="w-3.5 h-3.5 text-[#0D6E52]" />
+                <span>
+                  {lang === 'ta'
+                    ? 'நகலெடு / ஒட்டு & சேர்த்து மீட்டெடு (Merge / Replace)'
+                    : 'Copy / Paste JSON & Merge / Replace Restore'}
+                </span>
+              </button>
             </div>
           </div>
         </div>

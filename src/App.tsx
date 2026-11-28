@@ -24,18 +24,15 @@ import type {
   AppTab,
   BillLineItem,
   LedgerEntry,
-  NonCloudBackupPayload,
   SuperAdminSection,
+  SyncStatusInfo,
 } from './types/shop';
 import { getText, formatInr } from './data/i18n';
-import { subscribeUpstashErrors } from './utils/api';
+import { apiRequest, subscribeUpstashErrors, uiLog } from './utils/api';
 import { useAuth } from './hooks/useAuth';
 import { usePresetsCatalog } from './hooks/usePresetsCatalog';
 import { useShopStore } from './hooks/useShopStore';
-import { useDailyTodo } from './hooks/useDailyTodo';
-import { useImportantContacts } from './hooks/useImportantContacts';
 import { useDefaultScreen, readSavedDefaultScreen } from './hooks/useDefaultScreen';
-import { buildNonCloudBackupJson, parseNonCloudBackupJson } from './utils/localBackup';
 import { subscribeQuickActions, type QuickAction } from './utils/quickActions';
 import { BillingView } from './components/BillingView';
 import { ExpenseView } from './components/ExpenseView';
@@ -46,6 +43,7 @@ import { StaffProfileView } from './components/StaffProfileView';
 import { AuthScreen } from './components/AuthScreen';
 import { DailyTodoSheet } from './components/DailyTodoSheet';
 import { LocalBackupSheet } from './components/LocalBackupSheet';
+import { DbHealthAlertBanner, type DbHealthStatus } from './components/DbHealthAlertBanner';
 
 interface ToastState {
   message: string;
@@ -69,9 +67,8 @@ export default function App() {
     presetsMap: presetsCatalog.presetsMap,
   });
 
-  const shopId = auth.user?.shopId || 'guest';
-  const dailyTodo = useDailyTodo(shopId, store.lang);
-  const importantContacts = useImportantContacts(shopId);
+  const dailyTodo = store.dailyTodo;
+  const importantContacts = store.importantContacts;
   const { defaultScreen, setDefaultScreen } = useDefaultScreen(
     auth.user?.id ?? null,
     auth.user?.role ?? null
@@ -89,6 +86,12 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [dbHealth, setDbHealth] = useState<{
+    status: DbHealthStatus;
+    detail: string | null;
+  }>({ status: 'checking', detail: null });
+  const [dbChecking, setDbChecking] = useState(false);
+  const [dbAlertDismissed, setDbAlertDismissed] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
   const lastUserIdRef = useRef<string | null>(null);
 
@@ -153,10 +156,42 @@ export default function App() {
     []
   );
 
-  // Surface any Upstash Vector cloud failure as a high-contrast snackbar error
+  // Startup & on-demand Upstash database health check
+  const checkDbHealth = useCallback(async () => {
+    setDbChecking(true);
+    try {
+      const info = await apiRequest<SyncStatusInfo>('/api/sync/status');
+      if (!info.configured) {
+        uiLog('warn', 'startup', 'Upstash Vector is not configured');
+        setDbHealth({ status: 'not_configured', detail: null });
+      } else if (info.error) {
+        setDbHealth({ status: 'down', detail: info.error });
+      } else {
+        setDbHealth({ status: 'ok', detail: null });
+        setDbAlertDismissed(false);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to reach Upstash database';
+      setDbHealth({ status: 'down', detail: msg });
+    } finally {
+      setDbChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkDbHealth();
+  }, [checkDbHealth]);
+
+  // Surface any Upstash Vector cloud failure as a persistent alert banner + snackbar
   useEffect(() => {
     return subscribeUpstashErrors((evt) => {
-      showToast(evt.message, undefined, 'error');
+      setDbHealth({ status: 'down', detail: evt.message });
+      setDbAlertDismissed(false);
+      // Avoid duplicate floating toast for health probe itself; banner already alerts the user
+      if (evt.operation !== '/api/sync/status') {
+        showToast(evt.message, undefined, 'error');
+      }
     });
   }, [showToast]);
 
@@ -187,47 +222,19 @@ export default function App() {
     [showToast, t.repeatedToast]
   );
 
-  const handleRestoreNonCloudBackup = useCallback(
-    (payload: NonCloudBackupPayload, mode: 'merge' | 'replace') => {
-      importantContacts.importContacts(payload.contacts, mode);
-      dailyTodo.importItems(payload.dailyTodo, mode);
-    },
-    [importantContacts, dailyTodo]
-  );
-
-  // Full offline JSON backup includes cloud-syncable shop data + non-cloud contacts & daily todo list
-  const handleExportFullJson = useCallback((): string => {
-    const base = JSON.parse(store.exportBackupJson()) as Record<string, unknown>;
-    return JSON.stringify(
-      {
-        ...base,
-        contacts: importantContacts.rawContacts,
-        dailyTodo: {
-          dateKey: dailyTodo.dateKey,
-          items: dailyTodo.items,
-        },
-      },
-      null,
-      2
-    );
-  }, [store, importantContacts.rawContacts, dailyTodo.dateKey, dailyTodo.items]);
-
-  const handleImportFullJson = useCallback(
-    (rawText: string): { ok: boolean; error?: string } => {
-      const res = store.importBackupJson(rawText);
-      if (!res.ok) return res;
-      const localParsed = parseNonCloudBackupJson(rawText);
-      if (localParsed.ok) {
-        if (localParsed.payload.contacts.length > 0) {
-          importantContacts.importContacts(localParsed.payload.contacts, 'replace');
-        }
-        if (localParsed.payload.dailyTodo.items.length > 0) {
-          dailyTodo.importItems(localParsed.payload.dailyTodo, 'replace');
-        }
+  const handleAddExpenseCategoryQuick = useCallback(
+    (input: { nameTa: string; nameEn: string }) => {
+      const created = store.addExpenseCategory(input);
+      if (created) {
+        showToast(
+          store.lang === 'ta'
+            ? `செலவு வகை "${created.nameTa}" சேர்க்கப்பட்டது`
+            : `Expense category "${created.nameEn}" added`
+        );
       }
-      return { ok: true };
+      return created;
     },
-    [store, importantContacts, dailyTodo]
+    [store, showToast]
   );
 
   const shopNavItems = useMemo<
@@ -279,12 +286,40 @@ export default function App() {
       auth.user?.shopName ||
       configuredAppName;
 
+  useEffect(() => {
+    document.documentElement.lang = store.lang;
+    const subtitle =
+      store.lang === 'ta' ? 'கடை பில் & கணக்கு' : 'Shop Billing & Ledger';
+    if (auth.isLoggedIn && !isSuperAdmin && shopDisplayName && shopDisplayName !== t.appName) {
+      document.title = `${shopDisplayName} — ${t.appName}`;
+    } else {
+      document.title = `${configuredAppName} — ${subtitle}`;
+    }
+  }, [store.lang, auth.isLoggedIn, isSuperAdmin, shopDisplayName, configuredAppName, t.appName]);
+
+  const dbAlertBanner = !dbAlertDismissed ? (
+    <DbHealthAlertBanner
+      status={dbHealth.status}
+      detail={dbHealth.detail}
+      checking={dbChecking}
+      lang={store.lang}
+      onRetry={() => {
+        setDbAlertDismissed(false);
+        void checkDbHealth();
+      }}
+      onDismiss={() => setDbAlertDismissed(true)}
+    />
+  ) : null;
+
   if (auth.restoring) {
     return (
-      <div className="min-h-screen bg-[#F7F8F9] flex items-center justify-center px-4">
-        <div className="text-center space-y-2">
-          <div className="w-8 h-8 border-2 border-[#0D6E52] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-slate-700">{configuredAppName}</p>
+      <div className="min-h-screen bg-[#F7F8F9] flex flex-col">
+        {dbAlertBanner}
+        <div className="flex-1 flex items-center justify-center px-4">
+          <div className="text-center space-y-2">
+            <div className="w-8 h-8 border-2 border-[#0D6E52] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-sm font-semibold text-slate-700">{configuredAppName}</p>
+          </div>
         </div>
       </div>
     );
@@ -307,6 +342,7 @@ export default function App() {
           onRequestPasswordReset={auth.requestPasswordReset}
           onResetPasswordWithOtp={auth.resetPasswordWithOtp}
           onNotify={(msg) => showToast(msg)}
+          topBanner={dbAlertBanner}
         />
 
         {toast && (
@@ -449,6 +485,8 @@ export default function App() {
         </div>
       </header>
 
+      {dbAlertBanner}
+
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-4 pb-40 md:pb-10">
         {isSuperAdmin ? (
@@ -502,6 +540,7 @@ export default function App() {
                 entries={store.entries}
                 defaultPaymentMode={store.profile.defaultPaymentMode}
                 quickEntryTrigger={expenseQuickTrigger}
+                onAddExpenseCategory={handleAddExpenseCategoryQuick}
                 onAddEntry={handleAddLedgerEntry}
                 onDeleteEntry={(id) => {
                   store.deleteEntry(id);
@@ -530,6 +569,8 @@ export default function App() {
                 profile={store.profile}
                 products={store.products}
                 categories={store.productCategories}
+                expenseCategories={store.expenseCategories}
+                entriesCount={store.entries.length}
                 presetsList={presetsCatalog.presetsList}
                 presetsMap={presetsCatalog.presetsMap}
                 syncInfo={store.syncInfo}
@@ -540,13 +581,17 @@ export default function App() {
                 onAddProduct={store.addProduct}
                 onUpdateProduct={store.updateProduct}
                 onDeleteProduct={store.deleteProduct}
+                onAddExpenseCategory={store.addExpenseCategory}
+                onUpdateExpenseCategory={store.updateExpenseCategory}
+                onDeleteExpenseCategory={store.deleteExpenseCategory}
+                onResetExpenseCategories={store.resetExpenseCategoriesToPreset}
                 onUpdateProfile={store.updateProfile}
                 onApplyPreset={store.applyShopPreset}
                 onBackupToCloud={store.backupToCloud}
                 onRestoreFromCloud={store.restoreFromCloud}
                 onRefreshSyncStatus={store.refreshSyncStatus}
-                onExportJson={handleExportFullJson}
-                onImportJson={handleImportFullJson}
+                onExportJson={store.exportBackupJson}
+                onImportJson={store.importBackupJson}
                 onChangePassword={auth.changePassword}
                 contacts={importantContacts.contacts}
                 onAddContact={importantContacts.addContact}
@@ -681,7 +726,7 @@ export default function App() {
           </div>
         )}
       </nav>
-      {/* PER-SHOP LOCAL DAILY CHECKLIST SHEET (NO CLOUD SYNC) */}
+      {/* PER-SHOP DAILY CHECKLIST SHEET (SYNCED VIA GENERIC TABLE) */}
       {!isSuperAdmin && (
         <DailyTodoSheet
           open={dailyTodoOpen}
@@ -699,25 +744,19 @@ export default function App() {
         />
       )}
 
-      {/* PER-SHOP NON-CLOUD LOCAL DATA BACKUP & RESTORE SHEET (ADMIN) */}
+      {/* UNIFIED FULL SHOP BACKUP & RESTORE SHEET (HANDLES EVERYTHING) */}
       {canManageShop && (
         <LocalBackupSheet
           open={localBackupOpen}
           lang={store.lang}
           shopName={shopDisplayName}
+          productsCount={store.products.length}
+          entriesCount={store.entries.length}
+          expenseCategoriesCount={store.expenseCategories.length}
           contactsCount={importantContacts.contacts.length}
           dailyChecksCount={dailyTodo.totalCount}
-          onBuildBackupJson={() =>
-            buildNonCloudBackupJson({
-              shopName: shopDisplayName,
-              contacts: importantContacts.rawContacts,
-              dailyTodo: {
-                dateKey: dailyTodo.dateKey,
-                items: dailyTodo.items,
-              },
-            })
-          }
-          onRestoreBackup={handleRestoreNonCloudBackup}
+          onBuildBackupJson={store.exportBackupJson}
+          onRestoreBackup={store.applyFullBackupPayload}
           onNotify={(msg) => showToast(msg)}
           onClose={() => setLocalBackupOpen(false)}
         />

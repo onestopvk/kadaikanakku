@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type {
   BillLineItem,
+  FullShopBackupPayload,
   Language,
   LedgerEntry,
   MenuItem,
   PaymentMode,
+  ShopGenericRecord,
   ShopPresetTemplate,
   ShopProfile,
   ShopType,
@@ -12,6 +14,8 @@ import type {
 } from '../types/shop';
 import { createMenuItemsFromPreset, SHOP_PRESETS } from '../data/presets';
 import { apiRequest, emitUpstashError, uiLog } from '../utils/api';
+import { buildFullShopBackupJson, parseFullShopBackupJson } from '../utils/localBackup';
+import { useShopGenericTable } from './useShopGenericTable';
 
 const LANG_STORAGE_KEY = 'kadai_kanakku_lang_v1';
 
@@ -77,14 +81,6 @@ function createInitialProfile(
   };
 }
 
-export interface BackupPayload {
-  version: 1;
-  exportedAt: number;
-  profile: ShopProfile;
-  products: MenuItem[];
-  entries: LedgerEntry[];
-}
-
 export interface ShopStoreOptions {
   token: string | null;
   shopId: string;
@@ -145,6 +141,78 @@ export function useShopStore({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
+  const currentPreset = useMemo(
+    () =>
+      presetsMap[profile.shopType] ||
+      SHOP_PRESETS[profile.shopType] ||
+      Object.values(presetsMap)[0] ||
+      SHOP_PRESETS.pakoda_soup,
+    [profile.shopType, presetsMap]
+  );
+
+  const markDirty = useCallback((id: string) => {
+    setDirtyIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  }, []);
+
+  // Quiet background sync for generic table records (todos, expense categories, contacts)
+  const handleGenericRecordUpsert = useCallback(
+    (record: ShopGenericRecord) => {
+      const dirtyKey = `gen:${record.kind}:${record.id}`;
+      markDirty(dirtyKey);
+      setPendingDeletes((prev) => prev.filter((id) => id !== dirtyKey));
+
+      if (!token || !syncInfo.configured || !profile.autoSync) return;
+      if (record.kind === 'contact' && !canManageCatalog) return;
+
+      void apiRequest('/api/sync/push', {
+        method: 'POST',
+        body: { genericRecords: [record] },
+        adminToken: token,
+      })
+        .then(() => {
+          setDirtyIds((prev) => prev.filter((id) => id !== dirtyKey));
+          setLastSyncedAt(Date.now());
+        })
+        .catch(() => {
+          // Remains queued in dirtyIds for next manual/auto sync
+        });
+    },
+    [token, syncInfo.configured, profile.autoSync, canManageCatalog, markDirty]
+  );
+
+  const handleGenericRecordDelete = useCallback(
+    (deleteKey: string) => {
+      setDirtyIds((prev) => prev.filter((id) => id !== deleteKey));
+      setPendingDeletes((prev) => (prev.includes(deleteKey) ? prev : [...prev, deleteKey]));
+
+      if (!token || !syncInfo.configured || !profile.autoSync) return;
+      if (!canManageCatalog && !deleteKey.startsWith('gen:todo:')) return;
+
+      void apiRequest('/api/sync/push', {
+        method: 'POST',
+        body: { deletedIds: [deleteKey] },
+        adminToken: token,
+      })
+        .then(() => {
+          setPendingDeletes((prev) => prev.filter((id) => id !== deleteKey));
+          setLastSyncedAt(Date.now());
+        })
+        .catch(() => {
+          // Remains queued in pendingDeletes for next sync
+        });
+    },
+    [token, syncInfo.configured, profile.autoSync, canManageCatalog]
+  );
+
+  // Single unified generic table for expense categories, daily todos, and contacts
+  const genericTable = useShopGenericTable({
+    shopId,
+    lang,
+    defaultExpenseCategories: currentPreset.expenseCategories,
+    onRecordUpsert: handleGenericRecordUpsert,
+    onRecordDelete: handleGenericRecordDelete,
+  });
+
   // Reload isolated shop state whenever authenticated shopId switches
   useEffect(() => {
     if (loadedShopRef.current === shopId) return;
@@ -177,10 +245,6 @@ export function useShopStore({
   useEffect(() => writeStorage(keys.pendingDeletes, pendingDeletes), [keys.pendingDeletes, pendingDeletes]);
   useEffect(() => writeStorage(keys.dirtyIds, dirtyIds), [keys.dirtyIds, dirtyIds]);
   useEffect(() => writeStorage(keys.lastSyncedAt, lastSyncedAt), [keys.lastSyncedAt, lastSyncedAt]);
-
-  const markDirty = useCallback((id: string) => {
-    setDirtyIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  }, []);
 
   const refreshSyncStatus = useCallback(async () => {
     try {
@@ -400,6 +464,7 @@ export function useShopStore({
   const applyShopPreset = useCallback(
     (nextType: ShopType, mode: 'replace' | 'append') => {
       const presetItems = createMenuItemsFromPreset(nextType, presetsMap);
+      const targetPreset = presetsMap[nextType] || SHOP_PRESETS[nextType] || currentPreset;
       const now = Date.now();
 
       if (mode === 'replace') {
@@ -420,6 +485,10 @@ export function useShopStore({
         });
       }
 
+      if (targetPreset?.expenseCategories) {
+        genericTable.applyPresetExpenseCategories(targetPreset.expenseCategories, mode);
+      }
+
       setProfile((prev) => ({
         ...prev,
         shopType: nextType,
@@ -430,11 +499,15 @@ export function useShopStore({
         Array.from(new Set([...prev, 'meta:shop', ...presetItems.map((p) => `item:${p.id}`)]))
       );
     },
-    [products, presetsMap]
+    [products, presetsMap, currentPreset, genericTable]
   );
 
+  const resetExpenseCategoriesToPreset = useCallback(() => {
+    genericTable.applyPresetExpenseCategories(currentPreset.expenseCategories, 'replace');
+  }, [currentPreset.expenseCategories, genericTable]);
+
   // =========================================================================
-  // UPSTASH VECTOR CLOUD BACKUP & RESTORE (SHOP-SCOPED)
+  // UPSTASH VECTOR CLOUD BACKUP & RESTORE (INCLUDES GENERIC TABLE)
   // =========================================================================
 
   const backupToCloud = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
@@ -442,6 +515,14 @@ export function useShopStore({
     setSyncBusy(true);
     setSyncMessage(null);
     try {
+      const genericPayload = canManageCatalog
+        ? genericTable.allGenericRecords
+        : genericTable.allGenericRecords.filter((r) => r.kind !== 'contact');
+
+      const allowedDeletes = canManageCatalog
+        ? pendingDeletes
+        : pendingDeletes.filter((id) => id.startsWith('tx:') || id.startsWith('gen:todo:'));
+
       const res = await apiRequest<{
         ok: boolean;
         pushedCount: number;
@@ -453,9 +534,8 @@ export function useShopStore({
           shopProfile: canManageCatalog ? profile : undefined,
           items: canManageCatalog ? products : [],
           entries,
-          deletedIds: canManageCatalog
-            ? pendingDeletes
-            : pendingDeletes.filter((id) => id.startsWith('tx:')),
+          genericRecords: genericPayload,
+          deletedIds: allowedDeletes,
         },
         adminToken: token,
       });
@@ -464,8 +544,17 @@ export function useShopStore({
         setDirtyIds([]);
         setPendingDeletes([]);
       } else {
-        setDirtyIds((prev) => prev.filter((id) => !id.startsWith('tx:')));
-        setPendingDeletes((prev) => prev.filter((id) => !id.startsWith('tx:')));
+        setDirtyIds((prev) =>
+          prev.filter(
+            (id) =>
+              !id.startsWith('tx:') &&
+              !id.startsWith('gen:todo:') &&
+              !id.startsWith('gen:expense_category:')
+          )
+        );
+        setPendingDeletes((prev) =>
+          prev.filter((id) => !id.startsWith('tx:') && !id.startsWith('gen:todo:'))
+        );
       }
       setLastSyncedAt(res.syncedAt);
       await refreshSyncStatus();
@@ -492,7 +581,17 @@ export function useShopStore({
     } finally {
       setSyncBusy(false);
     }
-  }, [token, canManageCatalog, profile, products, entries, pendingDeletes, refreshSyncStatus, lang]);
+  }, [
+    token,
+    canManageCatalog,
+    profile,
+    products,
+    entries,
+    genericTable.allGenericRecords,
+    pendingDeletes,
+    refreshSyncStatus,
+    lang,
+  ]);
 
   const restoreFromCloud = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
     if (!token) return { ok: false, message: 'Sign in required' };
@@ -504,6 +603,7 @@ export function useShopStore({
         shopProfile: ShopProfile | null;
         items: MenuItem[];
         entries: LedgerEntry[];
+        genericRecords?: ShopGenericRecord[];
         totalRecords: number;
         pulledAt: number;
       }>('/api/sync/pull', { adminToken: token });
@@ -540,6 +640,10 @@ export function useShopStore({
         });
       }
 
+      if (Array.isArray(res.genericRecords) && res.genericRecords.length > 0) {
+        genericTable.mergeRemoteGenericRecords(res.genericRecords);
+      }
+
       setLastSyncedAt(res.pulledAt);
       await refreshSyncStatus();
 
@@ -551,6 +655,7 @@ export function useShopStore({
         totalRecords: res.totalRecords,
         itemsCount: res.items.length,
         entriesCount: res.entries.length,
+        genericCount: res.genericRecords?.length || 0,
       });
       setSyncMessage(msg);
       return { ok: true, message: msg };
@@ -566,49 +671,134 @@ export function useShopStore({
     } finally {
       setSyncBusy(false);
     }
-  }, [token, profile.updatedAt, refreshSyncStatus, lang]);
+  }, [token, profile.updatedAt, genericTable, refreshSyncStatus, lang]);
 
-  // Offline JSON Backup & Import
+  // =========================================================================
+  // UNIFIED FULL BACKUP EXPORT & IMPORT (HANDLES EVERYTHING)
+  // =========================================================================
+
   const exportBackupJson = useCallback((): string => {
-    const payload: BackupPayload = {
-      version: 1,
-      exportedAt: Date.now(),
+    return buildFullShopBackupJson({
+      shopName: lang === 'ta' ? profile.shopNameTa : profile.shopNameEn,
       profile,
       products,
       entries,
-    };
-    return JSON.stringify(payload, null, 2);
-  }, [profile, products, entries]);
+      expenseCategories: genericTable.expenseCategories,
+      contacts: genericTable.rawContacts,
+      dailyTodo: {
+        dateKey: genericTable.todoDateKey,
+        items: genericTable.todoItems,
+      },
+      genericRecords: genericTable.allGenericRecords,
+    });
+  }, [
+    lang,
+    profile,
+    products,
+    entries,
+    genericTable.expenseCategories,
+    genericTable.rawContacts,
+    genericTable.todoDateKey,
+    genericTable.todoItems,
+    genericTable.allGenericRecords,
+  ]);
 
-  const importBackupJson = useCallback((rawText: string): { ok: boolean; error?: string } => {
-    try {
-      const parsed = JSON.parse(rawText) as Partial<BackupPayload>;
-      if (!parsed || !Array.isArray(parsed.products) || !Array.isArray(parsed.entries)) {
-        return { ok: false, error: 'Invalid backup file format.' };
+  const applyFullBackupPayload = useCallback(
+    (payload: FullShopBackupPayload, mode: 'merge' | 'replace' = 'replace') => {
+      const newDirty: string[] = [];
+
+      if (payload.profile) {
+        if (mode === 'replace' || payload.profile.updatedAt >= profile.updatedAt) {
+          setProfile(payload.profile);
+          newDirty.push('meta:shop');
+        }
       }
-      if (parsed.profile) {
-        setProfile(parsed.profile);
+
+      if (payload.products.length > 0) {
+        if (mode === 'replace') {
+          setProducts(payload.products);
+        } else {
+          setProducts((prev) => {
+            const map = new Map<string, MenuItem>();
+            for (const item of prev) map.set(item.id, item);
+            for (const item of payload.products) {
+              const existing = map.get(item.id);
+              if (!existing || item.updatedAt >= existing.updatedAt) {
+                map.set(item.id, item);
+              }
+            }
+            return Array.from(map.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+          });
+        }
+        for (const p of payload.products) newDirty.push(`item:${p.id}`);
       }
-      setProducts(parsed.products);
-      setEntries(parsed.entries);
-      setDirtyIds([
-        'meta:shop',
-        ...parsed.products.map((p) => `item:${p.id}`),
-        ...parsed.entries.map((e) => `tx:${e.id}`),
-      ]);
+
+      if (payload.entries.length > 0) {
+        if (mode === 'replace') {
+          setEntries(payload.entries);
+        } else {
+          setEntries((prev) => {
+            const map = new Map<string, LedgerEntry>();
+            for (const e of prev) map.set(e.id, e);
+            for (const e of payload.entries) {
+              const existing = map.get(e.id);
+              if (!existing || e.updatedAt >= existing.updatedAt) {
+                map.set(e.id, e);
+              }
+            }
+            return Array.from(map.values()).sort((a, b) => b.timestamp - a.timestamp);
+          });
+        }
+        for (const e of payload.entries) newDirty.push(`tx:${e.id}`);
+      }
+
+      genericTable.importGenericBackup(
+        {
+          expenseCategories: payload.expenseCategories,
+          contacts: payload.contacts,
+          dailyTodo: payload.dailyTodo,
+        },
+        mode
+      );
+
+      for (const c of payload.expenseCategories) {
+        newDirty.push(`gen:expense_category:${c.id}`);
+      }
+      for (const t of payload.dailyTodo.items) {
+        newDirty.push(`gen:todo:${t.id}`);
+      }
+      for (const c of payload.contacts) {
+        newDirty.push(`gen:contact:${c.id}`);
+      }
+
+      if (newDirty.length > 0) {
+        setDirtyIds((prev) => Array.from(new Set([...prev, ...newDirty])));
+      }
+    },
+    [profile.updatedAt, genericTable]
+  );
+
+  const importBackupJson = useCallback(
+    (
+      rawText: string,
+      mode: 'merge' | 'replace' = 'replace'
+    ): { ok: boolean; error?: string } => {
+      const parsed = parseFullShopBackupJson(rawText);
+      if (!parsed.ok) {
+        return {
+          ok: false,
+          error:
+            parsed.errorKey === 'invalid_json'
+              ? 'Could not read JSON backup file.'
+              : parsed.errorKey === 'empty_backup'
+                ? 'Backup file contains no records.'
+                : 'Invalid backup file format.',
+        };
+      }
+      applyFullBackupPayload(parsed.payload, mode);
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Could not read JSON backup file.' };
-    }
-  }, []);
-
-  const currentPreset = useMemo(
-    () =>
-      presetsMap[profile.shopType] ||
-      SHOP_PRESETS[profile.shopType] ||
-      Object.values(presetsMap)[0] ||
-      SHOP_PRESETS.pakoda_soup,
-    [profile.shopType, presetsMap]
+    },
+    [applyFullBackupPayload]
   );
 
   const productCategories = useMemo(() => {
@@ -638,7 +828,33 @@ export function useShopStore({
     currentPreset,
     products,
     productCategories,
-    expenseCategories: currentPreset.expenseCategories,
+    expenseCategories: genericTable.expenseCategories,
+    addExpenseCategory: genericTable.addExpenseCategory,
+    updateExpenseCategory: genericTable.updateExpenseCategory,
+    deleteExpenseCategory: genericTable.deleteExpenseCategory,
+    resetExpenseCategoriesToPreset,
+    // Daily todos (from unified generic table)
+    dailyTodo: {
+      dateKey: genericTable.todoDateKey,
+      items: genericTable.todoItems,
+      doneCount: genericTable.todoDoneCount,
+      totalCount: genericTable.todoTotalCount,
+      allDone: genericTable.todoAllDone,
+      ensureCurrentDay: genericTable.ensureTodoCurrentDay,
+      addItem: genericTable.addTodoItem,
+      toggleItem: genericTable.toggleTodoItem,
+      deleteItem: genericTable.deleteTodoItem,
+      resetToday: genericTable.resetTodosToday,
+    },
+    // Important contacts (from unified generic table)
+    importantContacts: {
+      contacts: genericTable.contacts,
+      rawContacts: genericTable.rawContacts,
+      addContact: genericTable.addContact,
+      updateContact: genericTable.updateContact,
+      togglePin: genericTable.toggleContactPin,
+      deleteContact: genericTable.deleteContact,
+    },
     entries,
     recentBills,
     syncInfo,
@@ -659,5 +875,6 @@ export function useShopStore({
     restoreFromCloud,
     exportBackupJson,
     importBackupJson,
+    applyFullBackupPayload,
   };
 }

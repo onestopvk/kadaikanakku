@@ -9,18 +9,21 @@ import {
   FileText,
   AlertCircle,
 } from 'lucide-react';
-import type { Language, NonCloudBackupPayload } from '../types/shop';
+import type { FullShopBackupPayload, Language } from '../types/shop';
 import { getText } from '../data/i18n';
-import { parseNonCloudBackupJson } from '../utils/localBackup';
+import { parseFullShopBackupJson } from '../utils/localBackup';
 
 interface LocalBackupSheetProps {
   open: boolean;
   lang: Language;
   shopName: string;
+  productsCount: number;
+  entriesCount: number;
+  expenseCategoriesCount: number;
   contactsCount: number;
   dailyChecksCount: number;
   onBuildBackupJson: () => string;
-  onRestoreBackup: (payload: NonCloudBackupPayload, mode: 'merge' | 'replace') => void;
+  onRestoreBackup: (payload: FullShopBackupPayload, mode: 'merge' | 'replace') => void;
   onNotify: (msg: string) => void;
   onClose: () => void;
 }
@@ -29,6 +32,9 @@ export function LocalBackupSheet({
   open,
   lang,
   shopName,
+  productsCount,
+  entriesCount,
+  expenseCategoriesCount,
   contactsCount,
   dailyChecksCount,
   onBuildBackupJson,
@@ -42,7 +48,7 @@ export function LocalBackupSheet({
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteDraft, setPasteDraft] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [pendingPayload, setPendingPayload] = useState<NonCloudBackupPayload | null>(null);
+  const [pendingPayload, setPendingPayload] = useState<FullShopBackupPayload | null>(null);
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [copiedRecently, setCopiedRecently] = useState(false);
 
@@ -71,7 +77,7 @@ export function LocalBackupSheet({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kadai-kanakku-local-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `kadai-kanakku-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify(t.localBackupDownloaded);
@@ -85,7 +91,6 @@ export function LocalBackupSheet({
       onNotify(t.localBackupCopied);
       window.setTimeout(() => setCopiedRecently(false), 2200);
     } catch {
-      // Fallback: open paste area prefilled so user can manually copy if clipboard API is blocked
       setShowPasteBox(true);
       setPasteDraft(json);
     }
@@ -93,7 +98,7 @@ export function LocalBackupSheet({
 
   const inspectBackupText = (rawText: string) => {
     setErrorMsg(null);
-    const parsed = parseNonCloudBackupJson(rawText);
+    const parsed = parseFullShopBackupJson(rawText);
     if (!parsed.ok) {
       setPendingPayload(null);
       setErrorMsg(mapError(parsed.errorKey));
@@ -105,7 +110,7 @@ export function LocalBackupSheet({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > 10 * 1024 * 1024) {
       setErrorMsg(t.localRestoreErrJson);
       e.target.value = '';
       return;
@@ -141,7 +146,7 @@ export function LocalBackupSheet({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[88vh] flex flex-col"
+        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[88vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden shrink-0" />
@@ -174,17 +179,41 @@ export function LocalBackupSheet({
         <div className="overflow-y-auto flex-1 py-4 space-y-5">
           <p className="text-xs text-slate-600 leading-relaxed">{t.localBackupDesc}</p>
 
-          {/* Current Non-Cloud Data Summary */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-              <p className="text-[11px] text-slate-500">{t.contactsCountLabel}</p>
-              <p className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+          {/* Complete Shop Data Summary */}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 text-center">
+              <p className="text-[10px] text-slate-500 truncate">
+                {lang === 'ta' ? 'பொருட்கள்' : 'Products'}
+              </p>
+              <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                {productsCount}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 text-center">
+              <p className="text-[10px] text-slate-500 truncate">
+                {lang === 'ta' ? 'கணக்கு' : 'Ledger'}
+              </p>
+              <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                {entriesCount}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 text-center">
+              <p className="text-[10px] text-slate-500 truncate">
+                {lang === 'ta' ? 'வகைகள்' : 'Categories'}
+              </p>
+              <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                {expenseCategoriesCount}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 text-center">
+              <p className="text-[10px] text-slate-500 truncate">{t.contactsCountLabel}</p>
+              <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
                 {contactsCount}
               </p>
             </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-              <p className="text-[11px] text-slate-500">{t.dailyChecksCountLabel}</p>
-              <p className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 text-center">
+              <p className="text-[10px] text-slate-500 truncate">{t.dailyChecksCountLabel}</p>
+              <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
                 {dailyChecksCount}
               </p>
             </div>
@@ -280,7 +309,22 @@ export function LocalBackupSheet({
               <div className="rounded-xl bg-emerald-50/70 border border-[#0D6E52]/30 p-3.5 space-y-3">
                 <div>
                   <p className="text-sm font-bold text-slate-900">{t.restorePreviewTitle}</p>
-                  <p className="text-xs text-slate-600 mt-1">
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    <span className="font-mono tabular-nums font-semibold text-slate-900">
+                      {pendingPayload.products.length}
+                    </span>{' '}
+                    {lang === 'ta' ? 'பொருட்கள்' : 'Products'}
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-900">
+                      {pendingPayload.entries.length}
+                    </span>{' '}
+                    {lang === 'ta' ? 'கணக்கு' : 'Ledger'}
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-900">
+                      {pendingPayload.expenseCategories.length}
+                    </span>{' '}
+                    {lang === 'ta' ? 'வகைகள்' : 'Categories'}
+                    <span aria-hidden="true"> · </span>
                     <span className="font-mono tabular-nums font-semibold text-slate-900">
                       {pendingPayload.contacts.length}
                     </span>{' '}

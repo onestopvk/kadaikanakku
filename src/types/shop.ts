@@ -33,6 +33,8 @@ export interface ExpenseCategory {
   id: string;
   nameTa: string;
   nameEn: string;
+  sortOrder?: number;
+  updatedAt?: number;
 }
 
 export interface BillLineItem {
@@ -144,6 +146,15 @@ export interface ShopContact {
   updatedAt: number;
 }
 
+export type ShopGenericKind = 'todo' | 'expense_category' | 'contact';
+
+export interface ShopGenericRecord {
+  id: string;
+  kind: ShopGenericKind;
+  updatedAt: number;
+  data: Record<string, unknown>;
+}
+
 export interface NonCloudBackupPayload {
   type: 'kadai_kanakku_local_backup';
   version: 1;
@@ -156,12 +167,30 @@ export interface NonCloudBackupPayload {
   };
 }
 
+export interface FullShopBackupPayload {
+  type: 'kadai_kanakku_full_backup';
+  version: 2;
+  exportedAt: number;
+  shopName?: string;
+  profile?: ShopProfile;
+  products: MenuItem[];
+  entries: LedgerEntry[];
+  expenseCategories: ExpenseCategory[];
+  contacts: ShopContact[];
+  dailyTodo: {
+    dateKey: string;
+    items: DailyTodoItem[];
+  };
+  genericRecords: ShopGenericRecord[];
+}
+
 export type UpstashTableName =
   | 'user_account'
   | 'shop_preset'
   | 'shop_profile'
   | 'menu_item'
   | 'ledger_entry'
+  | 'shop_generic'
   | 'other';
 
 export interface UpstashNamespaceMetric {
@@ -186,6 +215,7 @@ export interface UpstashShopBreakdown {
   profileCount: number;
   menuItemCount: number;
   ledgerEntryCount: number;
+  genericCount: number;
   otherCount: number;
   totalRecords: number;
   latestUpdatedAt: number | null;
@@ -196,6 +226,7 @@ export interface UpstashOrphanSummary {
   ledgerEntryCount: number;
   menuItemCount: number;
   shopProfileCount: number;
+  shopGenericCount: number;
   otherCount: number;
   orphanShopIds: string[];
 }
@@ -258,9 +289,11 @@ export interface UpstashOrphanDeleteResponse {
     ledger_entry: number;
     menu_item: number;
     shop_profile: number;
+    shop_generic: number;
     other: number;
   };
   truncated: boolean;
 }
+
 
 

@@ -12,7 +12,7 @@ import {
   BookUser,
 } from 'lucide-react';
 import type { ContactCategory, Language, ShopContact } from '../types/shop';
-import type { ContactInput } from '../hooks/useImportantContacts';
+import type { ContactInput } from '../hooks/useShopGenericTable';
 import { getText } from '../data/i18n';
 import { sanitizePhoneForTel } from '../utils/localBackup';
 

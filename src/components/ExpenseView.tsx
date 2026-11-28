@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Banknote, Smartphone, Trash2, Check } from 'lucide-react';
+import { Banknote, Smartphone, Trash2, Check, Plus, X } from 'lucide-react';
 import type { ExpenseCategory, Language, LedgerEntry, PaymentMode } from '../types/shop';
 import { formatInr, getText } from '../data/i18n';
 
@@ -18,6 +18,7 @@ interface ExpenseViewProps {
     note?: string;
   }) => void;
   onDeleteEntry: (entryId: string) => void;
+  onAddExpenseCategory?: (input: { nameTa: string; nameEn: string }) => ExpenseCategory | null;
   quickEntryTrigger?: { mode: 'expense' | 'income'; seq: number } | null;
 }
 
@@ -28,6 +29,12 @@ const OTHER_INCOME_CATEGORIES: ExpenseCategory[] = [
   { id: 'inc_misc', nameTa: 'இதர வரவு', nameEn: 'Other Income' },
 ];
 
+const FALLBACK_EXPENSE_CATEGORY: ExpenseCategory = {
+  id: 'exp_other',
+  nameTa: 'இதர செலவு',
+  nameEn: 'Other Expense',
+};
+
 export function ExpenseView({
   lang,
   expenseCategories,
@@ -35,6 +42,7 @@ export function ExpenseView({
   defaultPaymentMode,
   onAddEntry,
   onDeleteEntry,
+  onAddExpenseCategory,
   quickEntryTrigger,
 }: ExpenseViewProps) {
   const t = getText(lang);
@@ -45,7 +53,11 @@ export function ExpenseView({
   const [amount, setAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(defaultPaymentMode);
   const [note, setNote] = useState('');
+  const [addingCatOpen, setAddingCatOpen] = useState(false);
+  const [newCatTa, setNewCatTa] = useState('');
+  const [newCatEn, setNewCatEn] = useState('');
   const amountInputRef = React.useRef<HTMLInputElement | null>(null);
+  const newCatInputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
     if (!quickEntryTrigger) return;
@@ -56,27 +68,59 @@ export function ExpenseView({
     return () => window.clearTimeout(timer);
   }, [quickEntryTrigger]);
 
+  React.useEffect(() => {
+    if (entryType !== 'expense') {
+      setAddingCatOpen(false);
+    }
+  }, [entryType]);
+
+  React.useEffect(() => {
+    if (!addingCatOpen) return;
+    const timer = window.setTimeout(() => {
+      newCatInputRef.current?.focus();
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [addingCatOpen]);
+
   const activeCategories = entryType === 'expense' ? expenseCategories : OTHER_INCOME_CATEGORIES;
 
-  // Keep selected category valid when switching expense/income or shop preset
+  // Keep selected category valid when switching expense/income or editing categories
   React.useEffect(() => {
-    if (!activeCategories.some((c) => c.id === selectedCatId)) {
-      setSelectedCatId(activeCategories[0]?.id || 'exp_other');
+    if (activeCategories.length > 0 && !activeCategories.some((c) => c.id === selectedCatId)) {
+      setSelectedCatId(activeCategories[0].id);
     }
   }, [activeCategories, selectedCatId]);
 
   const numericAmount = Number(amount);
   const canSave = Number.isFinite(numericAmount) && numericAmount > 0;
+  const canCreateCategory = newCatTa.trim().length > 0 || newCatEn.trim().length > 0;
 
   const addQuickAmount = (delta: number) => {
     const cur = Number(amount) || 0;
     setAmount(String(cur + delta));
   };
 
+  const handleCreateCategory = () => {
+    if (!onAddExpenseCategory || !canCreateCategory) return;
+    const created = onAddExpenseCategory({
+      nameTa: newCatTa.trim(),
+      nameEn: newCatEn.trim(),
+    });
+    if (created) {
+      setSelectedCatId(created.id);
+      setNewCatTa('');
+      setNewCatEn('');
+      setAddingCatOpen(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
-    const cat = activeCategories.find((c) => c.id === selectedCatId) || activeCategories[0];
+    const cat =
+      activeCategories.find((c) => c.id === selectedCatId) ||
+      activeCategories[0] ||
+      FALLBACK_EXPENSE_CATEGORY;
     onAddEntry({
       type: entryType,
       amount: Math.round(numericAmount),
@@ -131,9 +175,9 @@ export function ExpenseView({
           </button>
         </div>
 
-        {/* Category Tile Grid */}
-        <div>
-          <p className="text-xs font-medium text-slate-600 mb-2">{t.selectCategory}</p>
+        {/* Category Tile Grid + Inline Add Category Button */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-medium text-slate-600">{t.selectCategory}</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {activeCategories.map((cat) => {
               const selected = selectedCatId === cat.id;
@@ -157,7 +201,85 @@ export function ExpenseView({
                 </button>
               );
             })}
+
+            {entryType === 'expense' && onAddExpenseCategory && (
+              <button
+                type="button"
+                onClick={() => setAddingCatOpen((v) => !v)}
+                className={`min-h-[48px] px-3 py-2 rounded-xl border border-dashed text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                  addingCatOpen
+                    ? 'bg-rose-50/70 border-rose-500 text-rose-800'
+                    : 'bg-slate-50/70 border-slate-300 text-slate-600 hover:border-rose-400 hover:text-rose-700 hover:bg-rose-50/40'
+                }`}
+              >
+                {addingCatOpen ? <X className="w-4 h-4 shrink-0" /> : <Plus className="w-4 h-4 shrink-0" />}
+                <span>{lang === 'ta' ? 'புதிய வகை' : 'Add Category'}</span>
+              </button>
+            )}
           </div>
+
+          {/* Lightweight Inline Add Expense Category Form */}
+          {entryType === 'expense' && addingCatOpen && onAddExpenseCategory && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+              <p className="text-xs font-semibold text-slate-700">
+                {lang === 'ta' ? 'புதிய செலவு வகை சேர்' : 'Add New Expense Category'}
+              </p>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <input
+                  ref={lang === 'ta' ? newCatInputRef : undefined}
+                  type="text"
+                  maxLength={80}
+                  value={newCatTa}
+                  onChange={(e) => setNewCatTa(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCreateCategory();
+                    }
+                  }}
+                  placeholder={lang === 'ta' ? 'தமிழ் பெயர் (எ.கா. தண்ணீர்)' : 'Tamil name (optional)'}
+                  className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                />
+                <input
+                  ref={lang === 'en' ? newCatInputRef : undefined}
+                  type="text"
+                  maxLength={80}
+                  value={newCatEn}
+                  onChange={(e) => setNewCatEn(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCreateCategory();
+                    }
+                  }}
+                  placeholder={lang === 'ta' ? 'English name (விருப்பம்)' : 'English name (e.g. Water Can)'}
+                  className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingCatOpen(false);
+                    setNewCatTa('');
+                    setNewCatEn('');
+                  }}
+                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canCreateCategory}
+                  onClick={handleCreateCategory}
+                  className="min-h-[38px] px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Amount + Quick Add Chips */}
