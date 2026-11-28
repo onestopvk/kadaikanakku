@@ -22,6 +22,39 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const PBKDF2_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+const strictDecoder = new TextDecoder('utf-8', { fatal: true });
+
+const KNOWN_ENV_KEYS: ReadonlyArray<keyof AppBindings> = [
+  'UPSTASH_VECTOR_REST_URL',
+  'UPSTASH_VECTOR_REST_TOKEN',
+  'UPSTASH_VECTOR_REST_NAMESPACE',
+  'UPSTASH_VECTOR_NAMESPACE',
+  'SUPER_ADMIN_EMAIL',
+  'SUPER_ADMIN_PASSWORD',
+  'ADMIN_SESSION_SECRET',
+  'ALLOWED_ORIGINS',
+];
+
+function logEvent(
+  level: 'info' | 'warn' | 'error',
+  event: string,
+  meta: Record<string, unknown> = {}
+): void {
+  const payload = JSON.stringify({
+    tag: 'kadai-kanakku',
+    level,
+    event,
+    ts: new Date().toISOString(),
+    ...meta,
+  });
+  if (level === 'error') {
+    console.error(payload);
+  } else if (level === 'warn') {
+    console.warn(payload);
+  } else {
+    console.log(payload);
+  }
+}
 
 type UserRole = 'super_admin' | 'shop_admin' | 'staff';
 type UserStatus = 'pending_otp' | 'otp_sent' | 'verified';
@@ -96,6 +129,10 @@ function getEnv(c: AppContext, key: keyof AppBindings): string | undefined {
   }
   const fromAdapter = env<AppBindings>(c)?.[key];
   return typeof fromAdapter === 'string' && fromAdapter.length > 0 ? fromAdapter : undefined;
+}
+
+function getBoundEnvKeys(c: AppContext): string[] {
+  return KNOWN_ENV_KEYS.filter((k) => Boolean(getEnv(c, k)));
 }
 
 function getVectorNamespace(c: AppContext): string {
@@ -183,22 +220,65 @@ async function constantTimeStringEqual(a: string, b: string): Promise<boolean> {
 
 function decodeBase64Password(encoded: string): string | null {
   const cleaned = encoded.replace(/\s+/g, '');
-  if (!cleaned || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(cleaned)) {
+  if (cleaned.length < 4 || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(cleaned)) {
     return null;
   }
   const bytes = base64UrlToBytes(cleaned);
-  if (!bytes) return null;
-  const decoded = decoder.decode(bytes).replace(/[\r\n]+$/, '');
-  return decoded.length > 0 ? decoded : null;
+  if (!bytes || bytes.length === 0) return null;
+  try {
+    const decoded = strictDecoder.decode(bytes).replace(/[\r\n]+$/, '');
+    if (decoded.length === 0) return null;
+    // Reject binary garbage (control characters) so plain alphanumeric passwords aren't misdecoded as Base64
+    if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(decoded)) {
+      return null;
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
 }
 
-function getEnvSuperAdmin(c: AppContext): { email: string; password: string } | null {
+function resolveSuperAdminPassword(raw: string): {
+  password: string;
+  format: 'base64' | 'plaintext';
+} {
+  const decoded = decodeBase64Password(raw);
+  if (decoded !== null) {
+    return { password: decoded, format: 'base64' };
+  }
+  return { password: raw, format: 'plaintext' };
+}
+
+function inspectSuperAdminEnv(c: AppContext): {
+  hasEmail: boolean;
+  hasPassword: boolean;
+  passwordFormat: 'base64' | 'plaintext' | 'missing';
+  emailHasQuotes: boolean;
+  passwordHasQuotes: boolean;
+} {
+  const rawEmail = getEnv(c, 'SUPER_ADMIN_EMAIL')?.trim() || '';
+  const rawPassword = getEnv(c, 'SUPER_ADMIN_PASSWORD')?.trim() || '';
+  const hasEmail = rawEmail.length > 0;
+  const hasPassword = rawPassword.length > 0;
+  const passwordFormat = hasPassword ? resolveSuperAdminPassword(rawPassword).format : 'missing';
+  return {
+    hasEmail,
+    hasPassword,
+    passwordFormat,
+    emailHasQuotes: /^["']|["']$/.test(rawEmail),
+    passwordHasQuotes: /^["']|["']$/.test(rawPassword),
+  };
+}
+
+function getEnvSuperAdmin(
+  c: AppContext
+): { email: string; password: string; format: 'base64' | 'plaintext' } | null {
   const email = getEnv(c, 'SUPER_ADMIN_EMAIL')?.trim().toLowerCase();
   const rawPassword = getEnv(c, 'SUPER_ADMIN_PASSWORD')?.trim();
   if (!email || !rawPassword) return null;
-  const password = decodeBase64Password(rawPassword);
+  const { password, format } = resolveSuperAdminPassword(rawPassword);
   if (!password) return null;
-  return { email, password };
+  return { email, password, format };
 }
 
 function getSessionSecret(c: AppContext): string {
@@ -301,6 +381,10 @@ async function verifySessionToken(
   const sigBytes = encoder.encode(sig);
   const expectedBytes = encoder.encode(expectedSig);
   if (!constantTimeBytesEqual(sigBytes, expectedBytes)) {
+    logEvent('warn', 'auth.token_invalid_signature', {
+      path: c.req.path,
+      usingEphemeralFallbackSecret: !Boolean(getEnv(c, 'ADMIN_SESSION_SECRET')?.trim()),
+    });
     return null;
   }
   const payloadBytes = base64UrlToBytes(payload);
@@ -751,7 +835,16 @@ async function ensureCloudAuthLoaded(c: AppContext): Promise<void> {
       if (!pPage.nextCursor || pPage.nextCursor === '' || pPage.nextCursor === '0') break;
       pCursor = String(pPage.nextCursor);
     }
-  } catch {
+    logEvent('info', 'cloud_auth.loaded', {
+      namespace,
+      usersLoaded: usersById.size,
+      presetsLoaded: presetsByType.size,
+    });
+  } catch (err) {
+    logEvent('error', 'cloud_auth.load_failed', {
+      namespace,
+      error: err instanceof Error ? err.message : String(err),
+    });
     // Non-fatal: continue with in-memory auth & preset state
   }
 }
@@ -845,6 +938,18 @@ async function deletePresetFromCloud(c: AppContext, type: string): Promise<void>
 
 export const app = new Hono<{ Bindings: AppBindings }>();
 
+// Structured API request tracing (never logs request bodies, headers, tokens, or passwords)
+app.use('/api/*', async (c, next) => {
+  const start = Date.now();
+  await next();
+  logEvent('info', 'api.request', {
+    method: c.req.method,
+    path: c.req.path,
+    status: c.res.status,
+    durationMs: Date.now() - start,
+  });
+});
+
 // Strict allowlist CORS for split deployments (Vercel / Cloudflare Pages / Capacitor Android -> API)
 app.use('/api/*', async (c, next) => {
   const rawAllowed = getEnv(c, 'ALLOWED_ORIGINS') || '';
@@ -880,11 +985,21 @@ app.use(
 // ===========================================================================
 
 app.get('/api/health', (c) => {
-  return c.json({
+  const saDiag = inspectSuperAdminEnv(c);
+  const health = {
     ok: true,
     hasUpstash: Boolean(getUpstashConfig(c)),
     hasSuperAdmin: Boolean(getEnvSuperAdmin(c)),
-  });
+    hasSuperAdminEmail: saDiag.hasEmail,
+    hasSuperAdminPassword: saDiag.hasPassword,
+    superAdminPasswordFormat: saDiag.passwordFormat,
+    superAdminEmailHasQuotes: saDiag.emailHasQuotes,
+    superAdminPasswordHasQuotes: saDiag.passwordHasQuotes,
+    hasSessionSecret: Boolean(getEnv(c, 'ADMIN_SESSION_SECRET')?.trim()),
+    boundEnvKeys: getBoundEnvKeys(c),
+  };
+  logEvent('info', 'health.check', health);
+  return c.json(health);
 });
 
 app.get('/api/auth/status', async (c) => {
@@ -1170,6 +1285,7 @@ app.post('/api/auth/login', async (c) => {
   await ensureCloudAuthLoaded(c);
   const ip = getClientIp(c);
   if (!checkRateLimit(`login:${ip}`)) {
+    logEvent('warn', 'auth.login', { outcome: 'rate_limited' });
     return c.json({ error: 'Too many login attempts. Please wait a few minutes.' }, 429);
   }
 
@@ -1178,17 +1294,35 @@ app.post('/api/auth/login', async (c) => {
   const password = typeof body.password === 'string' ? body.password : '';
 
   if (!isValidEmail(email) || !password || password.length > 72) {
+    logEvent('warn', 'auth.login', { outcome: 'invalid_input' });
     return c.json({ error: 'Please enter your email and password.' }, 400);
   }
 
   // 1. Check Backend Super Admin first
+  const saDiag = inspectSuperAdminEnv(c);
   const envSa = getEnvSuperAdmin(c);
-  if (envSa && email === envSa.email) {
+  const hasSessionSecret = Boolean(getEnv(c, 'ADMIN_SESSION_SECRET')?.trim());
+  const superAdminEmailMatched = Boolean(envSa && email === envSa.email);
+
+  if (envSa && superAdminEmailMatched) {
     if (!(await constantTimeStringEqual(password, envSa.password))) {
       recordFailedAttempt(`login:${ip}`);
+      logEvent('warn', 'auth.login', {
+        outcome: 'super_admin_wrong_password',
+        ...saDiag,
+        superAdminEmailMatched: true,
+        hasSessionSecret,
+        boundEnvKeys: getBoundEnvKeys(c),
+      });
       return c.json({ error: 'Invalid email or password.' }, 401);
     }
     clearFailedAttempts(`login:${ip}`);
+    logEvent('info', 'auth.login', {
+      outcome: 'super_admin_ok',
+      passwordFormat: envSa.format,
+      hasSessionSecret,
+      usingEphemeralFallbackSecret: !hasSessionSecret,
+    });
     const token = await issueSessionToken(c, {
       role: 'super_admin',
       userId: 'super_admin',
@@ -1222,6 +1356,14 @@ app.post('/api/auth/login', async (c) => {
   const user = findUserByEmail(email);
   if (!user || !(await verifySecretHash(password, user.passwordSalt, user.passwordHash))) {
     recordFailedAttempt(`login:${ip}`);
+    logEvent('warn', 'auth.login', {
+      outcome: user ? 'user_wrong_password' : 'user_not_found',
+      ...saDiag,
+      superAdminConfigured: Boolean(envSa),
+      superAdminEmailMatched: false,
+      cloudUsersCount: usersById.size,
+      boundEnvKeys: getBoundEnvKeys(c),
+    });
     return c.json({ error: 'Invalid email or password.' }, 401);
   }
 

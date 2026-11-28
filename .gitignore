@@ -3,6 +3,7 @@ build/
 dist/
 coverage/
 .wrangler/
+bun.lock
 .DS_Store
 *.log
 .dev.vars
