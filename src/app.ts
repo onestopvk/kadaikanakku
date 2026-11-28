@@ -100,6 +100,7 @@ interface TokenClaims {
   email: string;
   name: string;
   exp: number;
+  persistent?: boolean;
 }
 
 interface CachedIndexCaps {
@@ -420,14 +421,16 @@ function isHttpsRequest(c: AppContext): boolean {
   return c.req.url.startsWith('https://');
 }
 
-function setSessionCookie(c: AppContext, token: string): void {
+const PERSISTENT_COOKIE_MAX_AGE_SEC = 365 * 24 * 60 * 60; // 1 year for persistent mobile cookie
+
+function setSessionCookie(c: AppContext, token: string, persistent = false): void {
   const secure = isHttpsRequest(c);
   setCookie(c, SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure,
     sameSite: secure ? 'None' : 'Lax',
     path: '/',
-    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+    maxAge: persistent ? PERSISTENT_COOKIE_MAX_AGE_SEC : Math.floor(SESSION_TTL_MS / 1000),
   });
 }
 
@@ -443,18 +446,20 @@ function clearSessionCookie(c: AppContext): void {
 
 async function issueSessionToken(
   c: AppContext,
-  claims: Omit<TokenClaims, 'exp'>
+  claims: Omit<TokenClaims, 'exp' | 'persistent'>,
+  persistent = false
 ): Promise<string> {
   const payloadJson = JSON.stringify({
     ...claims,
     iat: Date.now(),
-    exp: Date.now() + SESSION_TTL_MS,
+    exp: persistent ? 0 : Date.now() + SESSION_TTL_MS,
+    persistent: persistent || undefined,
     jti: randomHex(12),
   });
   const payload = bytesToBase64Url(encoder.encode(payloadJson));
   const sig = await hmacSignBase64Url(await getSessionSecret(c), payload);
   const token = `${payload}.${sig}`;
-  setSessionCookie(c, token);
+  setSessionCookie(c, token, persistent);
   return token;
 }
 
@@ -480,12 +485,12 @@ async function verifySessionToken(
   if (!payloadBytes) return null;
   try {
     const parsed = JSON.parse(decoder.decode(payloadBytes)) as Partial<TokenClaims>;
+    const isPersistent = parsed.persistent === true;
     if (
       (parsed.role !== 'super_admin' && parsed.role !== 'shop_admin' && parsed.role !== 'staff') ||
       typeof parsed.userId !== 'string' ||
       typeof parsed.email !== 'string' ||
-      typeof parsed.exp !== 'number' ||
-      parsed.exp <= Date.now()
+      (!isPersistent && (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()))
     ) {
       return null;
     }
@@ -496,7 +501,8 @@ async function verifySessionToken(
       shopName: typeof parsed.shopName === 'string' ? parsed.shopName : '',
       email: parsed.email,
       name: typeof parsed.name === 'string' ? parsed.name : '',
-      exp: parsed.exp,
+      exp: typeof parsed.exp === 'number' ? parsed.exp : 0,
+      persistent: isPersistent || undefined,
     };
   } catch {
     return null;
@@ -1312,14 +1318,19 @@ app.post('/api/auth/verify-otp', async (c) => {
 
   await persistUserToCloud(c, user);
 
-  const token = await issueSessionToken(c, {
-    role: user.role,
-    userId: user.id,
-    shopId: user.shopId,
-    shopName: user.shopName,
-    email: user.email,
-    name: user.name,
-  });
+  const persistent = Boolean(body.persistent);
+  const token = await issueSessionToken(
+    c,
+    {
+      role: user.role,
+      userId: user.id,
+      shopId: user.shopId,
+      shopName: user.shopName,
+      email: user.email,
+      name: user.name,
+    },
+    persistent
+  );
 
   return c.json({ ok: true, token, user: toPublicUser(user) });
 });
@@ -1447,14 +1458,19 @@ app.post('/api/auth/reset-password', async (c) => {
 
   await persistUserToCloud(c, user);
 
-  const token = await issueSessionToken(c, {
-    role: user.role,
-    userId: user.id,
-    shopId: user.shopId,
-    shopName: user.shopName,
-    email: user.email,
-    name: user.name,
-  });
+  const persistent = Boolean(body.persistent);
+  const token = await issueSessionToken(
+    c,
+    {
+      role: user.role,
+      userId: user.id,
+      shopId: user.shopId,
+      shopName: user.shopName,
+      email: user.email,
+      name: user.name,
+    },
+    persistent
+  );
 
   return c.json({ ok: true, token, user: toPublicUser(user) });
 });
@@ -1470,6 +1486,7 @@ app.post('/api/auth/login', async (c) => {
   const body = await readJsonBody(c);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const persistent = Boolean(body.persistent);
 
   if (!isValidEmail(email) || !password || password.length > 72) {
     logEvent('warn', 'auth.login', { outcome: 'invalid_input' });
@@ -1499,16 +1516,21 @@ app.post('/api/auth/login', async (c) => {
       outcome: 'super_admin_ok',
       passwordFormat: envSa.format,
       hasSessionSecret,
+      persistent,
       usingEphemeralFallbackSecret: !hasSessionSecret,
     });
-    const token = await issueSessionToken(c, {
-      role: 'super_admin',
-      userId: 'super_admin',
-      shopId: 'super_admin_shop',
-      shopName: 'Super Admin',
-      email: envSa.email,
-      name: 'Super Admin',
-    });
+    const token = await issueSessionToken(
+      c,
+      {
+        role: 'super_admin',
+        userId: 'super_admin',
+        shopId: 'super_admin_shop',
+        shopName: 'Super Admin',
+        email: envSa.email,
+        name: 'Super Admin',
+      },
+      persistent
+    );
     return c.json({
       ok: true,
       token,
@@ -1567,14 +1589,18 @@ app.post('/api/auth/login', async (c) => {
     await persistUserToCloud(c, user);
   }
 
-  const token = await issueSessionToken(c, {
-    role: user.role,
-    userId: user.id,
-    shopId: user.shopId,
-    shopName: user.shopName,
-    email: user.email,
-    name: user.name,
-  });
+  const token = await issueSessionToken(
+    c,
+    {
+      role: user.role,
+      userId: user.id,
+      shopId: user.shopId,
+      shopName: user.shopName,
+      email: user.email,
+      name: user.name,
+    },
+    persistent
+  );
 
   return c.json({ ok: true, token, user: toPublicUser(user) });
 });
@@ -2119,6 +2145,43 @@ app.post('/api/sync/push', async (c) => {
       isValidString(sp.shopNameTa, 120) &&
       isValidString(sp.shopNameEn, 120)
     ) {
+      const safeLogoDataUrl =
+        typeof sp.logoDataUrl === 'string' &&
+        sp.logoDataUrl.length <= 32_000 &&
+        /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(sp.logoDataUrl)
+          ? sp.logoDataUrl
+          : '';
+      const validPresets = new Set([
+        'store',
+        'utensils',
+        'coffee',
+        'soup',
+        'shopping_bag',
+        'sprout',
+        'cake',
+        'book',
+      ]);
+      const safeIconPreset =
+        typeof sp.iconPreset === 'string' && validPresets.has(sp.iconPreset)
+          ? sp.iconPreset
+          : 'store';
+      const safeIconColor =
+        typeof sp.iconColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(sp.iconColor.trim())
+          ? sp.iconColor.trim()
+          : '#0D6E52';
+      const validMobileIcons = new Set([
+        'default',
+        'emerald',
+        'amber',
+        'indigo',
+        'rose',
+        'slate',
+      ]);
+      const safeMobileAppIcon =
+        typeof sp.mobileAppIcon === 'string' && validMobileIcons.has(sp.mobileAppIcon)
+          ? sp.mobileAppIcon
+          : 'default';
+
       toUpsert.push({
         id: `${shopPrefix}meta:shop`,
         text: `${sp.shopNameTa} ${sp.shopNameEn} ${sp.shopType}`,
@@ -2130,6 +2193,10 @@ app.post('/api/sync/push', async (c) => {
           shopNameEn: sp.shopNameEn,
           defaultPaymentMode: sp.defaultPaymentMode === 'upi' ? 'upi' : 'cash',
           autoSync: Boolean(sp.autoSync),
+          logoDataUrl: safeLogoDataUrl,
+          iconPreset: safeIconPreset,
+          iconColor: safeIconColor,
+          mobileAppIcon: safeMobileAppIcon,
           updatedAt: isFiniteNonNegNumber(sp.updatedAt, Number.MAX_SAFE_INTEGER)
             ? sp.updatedAt
             : Date.now(),
@@ -2410,12 +2477,22 @@ app.get('/api/sync/pull', async (c) => {
         if (meta.recordType === 'superadmin_auth' || meta.recordType === 'user_account') continue;
 
         if (vec.id === `${shopPrefix}meta:shop` || meta.recordType === 'shop_profile') {
+          const pulledLogo =
+            typeof meta.logoDataUrl === 'string' &&
+            meta.logoDataUrl.length <= 32_000 &&
+            /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(meta.logoDataUrl)
+              ? meta.logoDataUrl
+              : undefined;
           shopProfile = {
             shopType: meta.shopType,
             shopNameTa: meta.shopNameTa,
             shopNameEn: meta.shopNameEn,
             defaultPaymentMode: meta.defaultPaymentMode === 'upi' ? 'upi' : 'cash',
             autoSync: Boolean(meta.autoSync),
+            logoDataUrl: pulledLogo,
+            iconPreset: typeof meta.iconPreset === 'string' ? meta.iconPreset : undefined,
+            iconColor: typeof meta.iconColor === 'string' ? meta.iconColor : undefined,
+            mobileAppIcon: typeof meta.mobileAppIcon === 'string' ? meta.mobileAppIcon : undefined,
             updatedAt: Number(meta.updatedAt) || Date.now(),
           };
         } else if (vec.id.startsWith(`${shopPrefix}item:`) || meta.recordType === 'menu_item') {

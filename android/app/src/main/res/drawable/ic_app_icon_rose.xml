@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#BE123C"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Serving Cloche / Hotel Food -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,31h8v5h-8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,64c0,-14.4 11.6,-26 26,-26s26,11.6 26,26H28z" />
+    <path
+        android:fillColor="#FECDD3"
+        android:pathData="M24,68h60v6H24z" />
+</vector>

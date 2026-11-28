@@ -10,6 +10,12 @@ import type {
   ShopGenericRecord,
   ShopProfile,
 } from '../types/shop';
+import {
+  isValidLogoDataUrl,
+  sanitizeIconColor,
+  sanitizeIconPreset,
+} from './shopBranding';
+import { sanitizeMobileAppIcon } from './nativeAppIcon';
 
 const VALID_CONTACT_CATEGORIES = new Set<ContactCategory>([
   'supplier',
@@ -268,6 +274,10 @@ export function parseFullShopBackupJson(
         shopNameEn: typeof sp.shopNameEn === 'string' ? sp.shopNameEn.trim().slice(0, 120) : '',
         defaultPaymentMode: sp.defaultPaymentMode === 'upi' ? 'upi' : 'cash',
         autoSync: sp.autoSync !== false,
+        logoDataUrl: isValidLogoDataUrl(sp.logoDataUrl) ? sp.logoDataUrl : undefined,
+        iconPreset: sp.iconPreset ? sanitizeIconPreset(sp.iconPreset) : undefined,
+        iconColor: typeof sp.iconColor === 'string' ? sanitizeIconColor(sp.iconColor) : undefined,
+        mobileAppIcon: sp.mobileAppIcon ? sanitizeMobileAppIcon(sp.mobileAppIcon) : undefined,
         updatedAt: typeof sp.updatedAt === 'number' && Number.isFinite(sp.updatedAt) ? sp.updatedAt : now,
       };
     }

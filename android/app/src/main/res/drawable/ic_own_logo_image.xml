@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  REPLACE WITH YOUR OWN LOGO:
+  To use your own PNG logo as the Android Home Screen launcher icon,
+  delete this XML file and place your square 512x512 PNG here as:
+    android/app/src/main/res/drawable/ic_own_logo_image.png
+  Then rebuild the APK (gradlew assembleDebug).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0D6E52"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Shop awning roof -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,36h46l4,11c0,3.3 -2.7,6 -6,6c-2.2,0 -4.1,-1.2 -5.1,-3c-1,1.8 -2.9,3 -5.1,3c-2.2,0 -4.1,-1.2 -5.1,-3c-1,1.8 -2.9,3 -5.1,3c-2.2,0 -4.1,-1.2 -5.1,-3c-1,1.8 -2.9,3 -5.1,3c-3.3,0 -6,-2.7 -6,-6l4,-11z" />
+    <!-- Shop storefront walls -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,56h40v18h-40z" />
+    <!-- Emerald doorway cutout -->
+    <path
+        android:fillColor="#0D6E52"
+        android:pathData="M48,60h12v14h-12z" />
+    <!-- Accent ledger line -->
+    <path
+        android:fillColor="#A7F3D0"
+        android:pathData="M38,61h6v6h-6z" />
+    <path
+        android:fillColor="#A7F3D0"
+        android:pathData="M64,61h6v6h-6z" />
+</vector>

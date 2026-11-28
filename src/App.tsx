@@ -51,6 +51,24 @@ import { AuthScreen } from './components/AuthScreen';
 import { DailyTodoSheet } from './components/DailyTodoSheet';
 import { LocalBackupSheet } from './components/LocalBackupSheet';
 import { DbHealthAlertBanner, type DbHealthStatus } from './components/DbHealthAlertBanner';
+import { PinLockScreen } from './components/PinLockScreen';
+import { ShopBrandIcon } from './components/ShopBrandIcon';
+import {
+  clearPinForUser,
+  hasPinForUser,
+  isPinSkippedForUser,
+} from './utils/pinLock';
+import {
+  applyDynamicAppIcon,
+  readLastBranding,
+  sanitizeBranding,
+  saveLastBranding,
+} from './utils/shopBranding';
+import {
+  getNativeMobileAppIcon,
+  sanitizeMobileAppIcon,
+  setNativeMobileAppIcon,
+} from './utils/nativeAppIcon';
 
 interface ToastState {
   message: string;
@@ -99,6 +117,7 @@ export default function App() {
   }>({ status: 'checking', detail: null });
   const [dbChecking, setDbChecking] = useState(false);
   const [dbAlertDismissed, setDbAlertDismissed] = useState(false);
+  const [pinGate, setPinGate] = useState<'none' | 'setup' | 'unlock'>('none');
   const toastTimerRef = useRef<number | null>(null);
   const lastUserIdRef = useRef<string | null>(null);
 
@@ -109,7 +128,7 @@ export default function App() {
     });
   }, []);
 
-  // Set user's saved default landing screen (role-validated) when signing in
+  // Set user's saved default landing screen + PIN setup/unlock gate on sign-in or restore
   useEffect(() => {
     const uid = auth.user?.id ?? null;
     if (uid === lastUserIdRef.current) return;
@@ -117,10 +136,24 @@ export default function App() {
     setDailyTodoOpen(false);
     setLocalBackupOpen(false);
     if (!auth.user) {
+      setPinGate('none');
       setActiveTab('billing');
       setSuperAdminSection('shops');
       return;
     }
+
+    if (auth.authSource === 'password_login') {
+      if (!hasPinForUser(auth.user.id) && !isPinSkippedForUser(auth.user.id)) {
+        setPinGate('setup');
+      } else {
+        setPinGate('none');
+      }
+    } else if (auth.authSource === 'restored') {
+      setPinGate(hasPinForUser(auth.user.id) ? 'unlock' : 'none');
+    } else {
+      setPinGate('none');
+    }
+
     const saved = readSavedDefaultScreen(auth.user.id, auth.user.role);
     if (auth.user.role === 'super_admin') {
       setActiveTab('super_admin');
@@ -128,7 +161,7 @@ export default function App() {
     } else {
       setActiveTab(saved as AppTab);
     }
-  }, [auth.user]);
+  }, [auth.user, auth.authSource]);
 
   // Apply pending widget quick action once a shop user session is active
   useEffect(() => {
@@ -214,6 +247,55 @@ export default function App() {
       }
     });
   }, [showToast]);
+
+  // Keep browser tab icon, theme-color, cached branding, and Android launcher icon synced to Settings
+  useEffect(() => {
+    const activeBranding = auth.isLoggedIn && !isSuperAdmin
+      ? sanitizeBranding({
+          mobileAppIcon: store.profile.mobileAppIcon,
+          iconPreset: store.profile.iconPreset,
+          iconColor: store.profile.iconColor,
+        })
+      : readLastBranding();
+
+    const activeName =
+      auth.isLoggedIn && !isSuperAdmin
+        ? store.lang === 'ta'
+          ? store.profile.shopNameTa
+          : store.profile.shopNameEn
+        : t.appName;
+
+    applyDynamicAppIcon(activeBranding, activeName);
+    if (auth.isLoggedIn && !isSuperAdmin) {
+      saveLastBranding(activeBranding);
+    }
+  }, [
+    auth.isLoggedIn,
+    isSuperAdmin,
+    store.profile.mobileAppIcon,
+    store.profile.iconPreset,
+    store.profile.iconColor,
+    store.profile.shopNameTa,
+    store.profile.shopNameEn,
+    store.lang,
+    t.appName,
+  ]);
+
+  // Auto-sync Android launcher icon when Settings / cloud sync updates mobileAppIcon
+  useEffect(() => {
+    if (!auth.isLoggedIn || isSuperAdmin || !isNativeCapacitorApp()) return;
+    const desired = sanitizeMobileAppIcon(store.profile.mobileAppIcon);
+    let cancelled = false;
+    (async () => {
+      const current = await getNativeMobileAppIcon();
+      if (!cancelled && current && current !== desired) {
+        await setNativeMobileAppIcon(desired);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.isLoggedIn, isSuperAdmin, store.profile.mobileAppIcon]);
 
   const handleSaveBill = useCallback(
     (items: BillLineItem[], paymentMode: 'cash' | 'upi') => {
@@ -366,7 +448,7 @@ export default function App() {
         />
 
         {toast && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
+          <div className="fixed top-[calc(max(var(--safe-area-inset-top,0px),env(safe-area-inset-top,0px))+4rem)] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
             <div
               role={toast.variant === 'error' ? 'alert' : 'status'}
               className={`rounded-xl px-4 py-3 shadow-lg flex items-start justify-between gap-3 text-xs sm:text-sm font-medium ${
@@ -396,12 +478,48 @@ export default function App() {
     );
   }
 
+  // Post-password PIN Setup OR Persistent Phone PIN Unlock screen
+  if (pinGate !== 'none') {
+    const activeUserId = auth.user.id;
+    return (
+      <PinLockScreen
+        mode={pinGate}
+        lang={store.lang}
+        userId={activeUserId}
+        userName={auth.user.name}
+        shopName={shopDisplayName}
+        mobileAppIcon={!isSuperAdmin ? store.profile.mobileAppIcon : undefined}
+        iconPreset={!isSuperAdmin ? store.profile.iconPreset : undefined}
+        iconColor={!isSuperAdmin ? store.profile.iconColor : undefined}
+        onToggleLang={store.toggleLang}
+        onSuccess={() => {
+          const wasSetup = pinGate === 'setup';
+          setPinGate('none');
+          if (wasSetup) {
+            showToast(
+              store.lang === 'ta'
+                ? '4 இலக்க விரைவு PIN சேமிக்கப்பட்டது'
+                : '4-digit quick PIN saved'
+            );
+          }
+        }}
+        onSkipSetup={() => setPinGate('none')}
+        onUsePassword={() => {
+          clearPinForUser(activeUserId);
+          setPinGate('none');
+          void auth.logout();
+        }}
+        topBanner={dbAlertBanner}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F8F9] text-slate-900 flex flex-col">
-      {/* TOP BAR (54px sticky header, clean 3-zone layout) */}
-      <header className="sticky top-0 z-30 h-[54px] bg-white/95 backdrop-blur-md border-b border-slate-200 pt-safe">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          {/* Zone 1: Brand / Shop Wordmark */}
+      {/* TOP BAR (edge-to-edge safe-area aware sticky header) */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 pt-safe">
+        <div className="max-w-7xl mx-auto h-[54px] px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Zone 1: Brand Logo + Shop Wordmark */}
           <button
             type="button"
             onClick={() => {
@@ -411,9 +529,18 @@ export default function App() {
                 setActiveTab(defaultScreen as AppTab);
               }
             }}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap text-left"
+            className="min-w-0 flex-1 md:flex-initial flex items-center gap-2 text-left"
           >
-            {shopDisplayName}
+            <ShopBrandIcon
+              mobileAppIcon={!isSuperAdmin ? store.profile.mobileAppIcon : undefined}
+              iconPreset={!isSuperAdmin ? store.profile.iconPreset : undefined}
+              iconColor={!isSuperAdmin ? store.profile.iconColor : undefined}
+              alt={shopDisplayName}
+              size="sm"
+            />
+            <span className="min-w-0 truncate whitespace-nowrap text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">
+              {shopDisplayName}
+            </span>
           </button>
 
           {/* Zone 2: Desktop Navigation Links */}
@@ -550,6 +677,10 @@ export default function App() {
                   store.deleteProduct(id);
                   showToast(store.lang === 'ta' ? 'பொருள் நீக்கப்பட்டது' : 'Product deleted');
                 }}
+                todoDoneCount={dailyTodo.doneCount}
+                todoTotalCount={dailyTodo.totalCount}
+                todoAllDone={dailyTodo.allDone}
+                onOpenDailyTodo={() => setDailyTodoOpen(true)}
               />
             )}
 
@@ -643,7 +774,7 @@ export default function App() {
 
       {/* NON-BLOCKING SNACKBAR / TOAST (ERRORS + UNDO) */}
       {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
+        <div className="fixed top-[calc(max(var(--safe-area-inset-top,0px),env(safe-area-inset-top,0px))+4rem)] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
           <div
             role={toast.variant === 'error' ? 'alert' : 'status'}
             className={`rounded-xl px-4 py-3 shadow-lg flex items-start justify-between gap-3 ${

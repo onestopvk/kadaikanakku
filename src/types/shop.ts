@@ -60,12 +60,34 @@ export interface LedgerEntry {
   updatedAt: number;
 }
 
+export type ShopIconPreset =
+  | 'store'
+  | 'utensils'
+  | 'coffee'
+  | 'soup'
+  | 'shopping_bag'
+  | 'sprout'
+  | 'cake'
+  | 'book';
+
+export type MobileAppIconKey =
+  | 'default'
+  | 'emerald'
+  | 'amber'
+  | 'indigo'
+  | 'rose'
+  | 'slate';
+
 export interface ShopProfile {
   shopType: ShopType;
   shopNameTa: string;
   shopNameEn: string;
   defaultPaymentMode: PaymentMode;
   autoSync: boolean;
+  logoDataUrl?: string;
+  iconPreset?: ShopIconPreset;
+  iconColor?: string;
+  mobileAppIcon?: MobileAppIconKey;
   updatedAt: number;
 }
 

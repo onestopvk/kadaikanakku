@@ -15,6 +15,8 @@ import {
 import type { Language, ShopPresetTemplate, ShopType, UserAccount } from '../types/shop';
 import type { LoginResult } from '../hooks/useAuth';
 import { getText } from '../data/i18n';
+import { readLastBranding } from '../utils/shopBranding';
+import { ShopBrandIcon } from './ShopBrandIcon';
 
 type AuthMode = 'login' | 'signup' | 'verify_otp' | 'forgot_password';
 
@@ -195,18 +197,30 @@ export function AuthScreen({
     }
   };
 
+  const savedBranding = readLastBranding();
+
   return (
     <div className="min-h-screen bg-[#F7F8F9] text-slate-900 flex flex-col">
-      {/* Compact Header */}
-      <header className="h-[54px] bg-white border-b border-slate-200 pt-safe">
-        <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
-            {t.appName}
-          </span>
+      {/* Compact Header (safe-area aware on Android/iOS) */}
+      <header className="bg-white border-b border-slate-200 pt-safe">
+        <div className="max-w-5xl mx-auto h-[54px] px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 flex items-center gap-2.5">
+            <ShopBrandIcon
+              mobileAppIcon={savedBranding.mobileAppIcon}
+              iconPreset={savedBranding.iconPreset}
+              iconColor={savedBranding.iconColor}
+              alt={t.appName}
+              size="sm"
+            />
+            <span className="min-w-0 truncate text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">
+              {t.appName}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onToggleLang}
-            className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            aria-label="Toggle Tamil / English"
+            className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all"
           >
             <Languages className="w-3.5 h-3.5" />
             <span>{lang === 'ta' ? 'EN' : 'தமிழ்'}</span>

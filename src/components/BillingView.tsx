@@ -10,6 +10,7 @@ import {
   Smartphone,
   ShoppingBag,
   Eye,
+  ListChecks,
 } from 'lucide-react';
 import type {
   BillLineItem,
@@ -52,6 +53,10 @@ interface BillingViewProps {
     patch: Partial<Pick<MenuItem, 'nameTa' | 'nameEn' | 'price' | 'category'>>
   ) => void;
   onDeleteProduct: (productId: string) => void;
+  todoDoneCount?: number;
+  todoTotalCount?: number;
+  todoAllDone?: boolean;
+  onOpenDailyTodo?: () => void;
 }
 
 export function BillingView({
@@ -68,6 +73,10 @@ export function BillingView({
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
+  todoDoneCount = 0,
+  todoTotalCount = 0,
+  todoAllDone = false,
+  onOpenDailyTodo,
 }: BillingViewProps) {
   const t = getText(lang);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -227,10 +236,30 @@ export function BillingView({
           activeBillLines.length > 0 ? 'pb-36 md:pb-44 lg:pb-0' : ''
         }`}
       >
-        {/* Top Action Strip: Repeat Last Bill + Quick Price Edit (Shop Admin only) */}
-        {(lastBill || canEditProducts) && (
+        {/* Top Action Strip: Daily Todo + Repeat Last Bill + Quick Price Edit */}
+        {(onOpenDailyTodo || lastBill || canEditProducts) && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+              {onOpenDailyTodo && (
+                <button
+                  type="button"
+                  onClick={onOpenDailyTodo}
+                  className={`min-h-[44px] px-3.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 ${
+                    todoAllDone && todoTotalCount > 0
+                      ? 'bg-emerald-50 border-[#0D6E52]/40 text-[#0D6E52]'
+                      : 'bg-white border-slate-200 hover:border-[#0D6E52] text-slate-900'
+                  }`}
+                >
+                  <ListChecks className="w-4 h-4 text-[#0D6E52]" />
+                  <span>{t.dailyTodoTitle}</span>
+                  {todoTotalCount > 0 && (
+                    <span className="font-mono tabular-nums text-xs px-1.5 py-0.5 rounded-md bg-emerald-50 text-[#0D6E52] border border-[#0D6E52]/20">
+                      {todoDoneCount}/{todoTotalCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
               {lastBill && lastBill.items && (
                 <button
                   type="button"

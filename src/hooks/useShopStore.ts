@@ -450,7 +450,21 @@ export function useShopStore({
   }, []);
 
   const updateProfile = useCallback(
-    (patch: Partial<Pick<ShopProfile, 'shopNameTa' | 'shopNameEn' | 'defaultPaymentMode' | 'autoSync'>>) => {
+    (
+      patch: Partial<
+        Pick<
+          ShopProfile,
+          | 'shopNameTa'
+          | 'shopNameEn'
+          | 'defaultPaymentMode'
+          | 'autoSync'
+          | 'logoDataUrl'
+          | 'iconPreset'
+          | 'iconColor'
+          | 'mobileAppIcon'
+        >
+      >
+    ) => {
       setProfile((prev) => ({
         ...prev,
         ...patch,

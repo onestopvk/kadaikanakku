@@ -37,6 +37,7 @@ import { ProductEditorModal } from './SheetsAndModals';
 import { ShopStaffPanel } from './ShopStaffPanel';
 import { ContactsView } from './ContactsView';
 import { DefaultScreenCard } from './DefaultScreenCard';
+import { AppBrandingCard } from './AppBrandingCard';
 import type { DefaultScreenId } from '../hooks/useDefaultScreen';
 
 interface ShopAdminViewProps {
@@ -66,7 +67,19 @@ interface ShopAdminViewProps {
   onDeleteExpenseCategory: (id: string) => void;
   onResetExpenseCategories: () => void;
   onUpdateProfile: (
-    patch: Partial<Pick<ShopProfile, 'shopNameTa' | 'shopNameEn' | 'defaultPaymentMode' | 'autoSync'>>
+    patch: Partial<
+      Pick<
+        ShopProfile,
+        | 'shopNameTa'
+        | 'shopNameEn'
+        | 'defaultPaymentMode'
+        | 'autoSync'
+        | 'logoDataUrl'
+        | 'iconPreset'
+        | 'iconColor'
+        | 'mobileAppIcon'
+      >
+    >
   ) => void;
   onApplyPreset: (shopType: ShopType, mode: 'replace' | 'append') => void;
   onBackupToCloud: () => Promise<{ ok: boolean; message: string }>;
@@ -825,6 +838,13 @@ export function ShopAdminView({
           </div>
 
           <div className="space-y-4">
+            <AppBrandingCard
+              lang={lang}
+              profile={profile}
+              onUpdateProfile={onUpdateProfile}
+              onNotify={onNotify}
+            />
+
             <DefaultScreenCard
               lang={lang}
               role={user.role}
