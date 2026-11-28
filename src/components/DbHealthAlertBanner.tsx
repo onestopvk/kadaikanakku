@@ -1,8 +1,13 @@
 import React from 'react';
-import { AlertTriangle, Database, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Database, RefreshCw, WifiOff, X } from 'lucide-react';
 import type { Language } from '../types/shop';
 
-export type DbHealthStatus = 'checking' | 'ok' | 'not_configured' | 'down';
+export type DbHealthStatus =
+  | 'checking'
+  | 'ok'
+  | 'server_unreachable'
+  | 'not_configured'
+  | 'down';
 
 interface DbHealthAlertBannerProps {
   status: DbHealthStatus;
@@ -26,8 +31,13 @@ export function DbHealthAlertBanner({
   }
 
   const isNotConfigured = status === 'not_configured';
+  const isServerUnreachable = status === 'server_unreachable';
 
-  const title = isNotConfigured
+  const title = isServerUnreachable
+    ? lang === 'ta'
+      ? 'சர்வர் இணைப்பு சிக்கல் — Backend அணுக முடியவில்லை'
+      : 'Server Connection Problem — Backend Unreachable'
+    : isNotConfigured
     ? lang === 'ta'
       ? 'தரவுத்தளம் (Upstash) அமைக்கப்படவில்லை'
       : 'Database (Upstash) Not Configured'
@@ -35,7 +45,11 @@ export function DbHealthAlertBanner({
     ? 'தரவுத்தள சிக்கல் — Upstash இணைப்பு தோல்வி'
     : 'Database Problem — Upstash Unavailable';
 
-  const description = isNotConfigured
+  const description = isServerUnreachable
+    ? lang === 'ta'
+      ? 'ஆப் சர்வருடன் இணைய முடியவில்லை. இணைய இணைப்பு, VITE_API_URL மற்றும் சர்வர் CORS அமைப்பை சரிபார்க்கவும்.'
+      : 'Unable to connect to the backend server. Check your internet connection, VITE_API_URL, and server CORS settings.'
+    : isNotConfigured
     ? lang === 'ta'
       ? 'மேக தரவுத்தள இணைப்பு (Upstash) சரியாக உள்ளமைக்கப்படவில்லை. சர்வர் அமைப்புகளை (UPSTASH_VECTOR_REST_URL / TOKEN) சரிபார்க்கவும்.'
       : 'Upstash cloud database is not configured properly. Check UPSTASH_VECTOR_REST_URL and UPSTASH_VECTOR_REST_TOKEN on the server.'
@@ -58,7 +72,9 @@ export function DbHealthAlertBanner({
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
-          {isNotConfigured ? (
+          {isServerUnreachable ? (
+            <WifiOff className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+          ) : isNotConfigured ? (
             <Database className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
           ) : (
             <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />

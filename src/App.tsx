@@ -28,7 +28,14 @@ import type {
   SyncStatusInfo,
 } from './types/shop';
 import { getText, formatInr } from './data/i18n';
-import { apiRequest, subscribeUpstashErrors, uiLog } from './utils/api';
+import {
+  API_BASE,
+  ApiError,
+  apiRequest,
+  isNativeCapacitorApp,
+  subscribeUpstashErrors,
+  uiLog,
+} from './utils/api';
 import { useAuth } from './hooks/useAuth';
 import { usePresetsCatalog } from './hooks/usePresetsCatalog';
 import { useShopStore } from './hooks/useShopStore';
@@ -156,10 +163,19 @@ export default function App() {
     []
   );
 
-  // Startup & on-demand Upstash database health check
+  // Startup & on-demand Backend + Upstash health check
   const checkDbHealth = useCallback(async () => {
     setDbChecking(true);
     try {
+      if (isNativeCapacitorApp() && !API_BASE) {
+        uiLog('error', 'startup', 'Capacitor native build is missing VITE_API_URL');
+        setDbHealth({
+          status: 'server_unreachable',
+          detail: 'VITE_API_URL was empty when building this Android app. Set VITE_API_URL in .env and re-run npm run cap:sync.',
+        });
+        return;
+      }
+
       const info = await apiRequest<SyncStatusInfo>('/api/sync/status');
       if (!info.configured) {
         uiLog('warn', 'startup', 'Upstash Vector is not configured');
@@ -171,9 +187,13 @@ export default function App() {
         setDbAlertDismissed(false);
       }
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to reach Upstash database';
-      setDbHealth({ status: 'down', detail: msg });
+      if (err instanceof ApiError && err.isNetworkError) {
+        setDbHealth({ status: 'server_unreachable', detail: err.message });
+      } else {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to reach Upstash database';
+        setDbHealth({ status: 'down', detail: msg });
+      }
     } finally {
       setDbChecking(false);
     }

@@ -1065,15 +1065,22 @@ app.use('/api/*', async (c, next) => {
   });
 });
 
-// Strict allowlist CORS for split deployments (Vercel / Cloudflare Pages / Capacitor Android -> API)
+// Strict allowlist CORS for split deployments (Vercel / Cloudflare Pages / Capacitor Android & iOS -> API)
+const DEFAULT_CAPACITOR_ORIGINS = [
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+];
+
 app.use('/api/*', async (c, next) => {
   const rawAllowed = getEnv(c, 'ALLOWED_ORIGINS') || '';
-  const allowedOrigins = new Set(
-    rawAllowed
+  const allowedOrigins = new Set([
+    ...DEFAULT_CAPACITOR_ORIGINS,
+    ...rawAllowed
       .split(',')
       .map((origin) => origin.trim().replace(/\/$/, ''))
-      .filter(Boolean)
-  );
+      .filter(Boolean),
+  ]);
   const origin = (c.req.header('origin') || '').replace(/\/$/, '');
   if (origin && allowedOrigins.has(origin)) {
     c.header('Access-Control-Allow-Origin', origin);
@@ -1082,7 +1089,6 @@ app.use('/api/*', async (c, next) => {
     c.header('Vary', 'Origin');
     c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    c.header('Access-Control-Expose-Headers', 'X-Upstash-Error');
     if (c.req.method === 'OPTIONS') {
       return c.body(null, 204);
     }

@@ -1,4 +1,4 @@
-const API_BASE = (
+export const API_BASE = (
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
   ''
@@ -6,6 +6,33 @@ const API_BASE = (
 
 export function apiUrl(path: string): string {
   return `${API_BASE}${path}`;
+}
+
+export function isNativeCapacitorApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  try {
+    return Boolean(cap?.isNativePlatform?.());
+  } catch {
+    return false;
+  }
+}
+
+export class ApiError extends Error {
+  status?: number;
+  isNetworkError: boolean;
+  isUpstashError: boolean;
+
+  constructor(
+    message: string,
+    opts: { status?: number; isNetworkError?: boolean; isUpstashError?: boolean } = {}
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = opts.status;
+    this.isNetworkError = Boolean(opts.isNetworkError);
+    this.isUpstashError = Boolean(opts.isUpstashError);
+  }
 }
 
 // ===========================================================================
@@ -104,18 +131,21 @@ export async function apiRequest<T>(
   } = {}
 ): Promise<T> {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+  const headers: Record<string, string> = {};
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (options.adminToken) {
     headers['Authorization'] = `Bearer ${options.adminToken}`;
   }
 
+  const targetUrl = apiUrl(path);
   const startedAt = Date.now();
   let res: Response;
   try {
-    res = await fetch(apiUrl(path), {
+    res = await fetch(targetUrl, {
       method,
       headers,
       credentials: 'include',
@@ -123,18 +153,24 @@ export async function apiRequest<T>(
     });
   } catch (networkErr) {
     const durationMs = Date.now() - startedAt;
-    const msg =
+    const rawMsg =
       networkErr instanceof Error ? networkErr.message : 'Network error connecting to server';
-    uiLog('error', 'api', `${method} ${path} network failure`, { durationMs, error: msg });
-    if (path.startsWith('/api/sync/')) {
-      emitUpstashError(`Upstash sync unreachable: ${msg}`, { operation: path });
-    }
-    throw new Error(msg);
+    const msg = API_BASE
+      ? `Cannot reach server (${API_BASE}): ${rawMsg}`
+      : `Cannot reach server: ${rawMsg}`;
+    uiLog('error', 'api', `${method} ${path} network failure`, {
+      targetUrl,
+      durationMs,
+      error: rawMsg,
+    });
+    throw new ApiError(msg, { isNetworkError: true });
   }
 
   const durationMs = Date.now() - startedAt;
   const upstashErrorHeader = res.headers.get('X-Upstash-Error')?.trim() || '';
-  const data = await res.json().catch(() => ({}));
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const isJsonResponse = contentType.includes('application/json');
+  const data = isJsonResponse ? await res.json().catch(() => ({})) : {};
 
   if (upstashErrorHeader) {
     emitUpstashError(`Upstash error (${upstashErrorHeader})`, {
@@ -144,11 +180,15 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok) {
+    const isLikelyMissingApiHost = !isJsonResponse && (res.status === 404 || res.status === 405);
     const message =
       typeof data?.error === 'string' && data.error.length > 0
         ? data.error
+        : isLikelyMissingApiHost
+        ? `API endpoint not found (${res.status}). Check VITE_API_URL.`
         : `Request failed (${res.status})`;
     uiLog('error', 'api', `${method} ${path} failed`, {
+      targetUrl,
       status: res.status,
       durationMs,
       error: message,
@@ -157,13 +197,31 @@ export async function apiRequest<T>(
     if (res.status === 401 && options.adminToken && path !== '/api/auth/logout') {
       emitSessionExpired(message);
     }
-    if (!upstashErrorHeader && path.startsWith('/api/sync/') && res.status >= 500) {
+    const isUpstashErr =
+      Boolean(upstashErrorHeader) || (path.startsWith('/api/sync/') && res.status >= 500 && isJsonResponse);
+    if (!upstashErrorHeader && isUpstashErr) {
       emitUpstashError(`Upstash error: ${message}`, {
         operation: path,
         status: res.status,
       });
     }
-    throw new Error(message);
+    throw new ApiError(message, {
+      status: res.status,
+      isNetworkError: isLikelyMissingApiHost,
+      isUpstashError: isUpstashErr,
+    });
+  }
+
+  if (!isJsonResponse) {
+    const msg = API_BASE
+      ? `Server at ${API_BASE} returned non-JSON response. Check VITE_API_URL.`
+      : 'App received HTML instead of API JSON. Set VITE_API_URL to your deployed backend.';
+    uiLog('error', 'api', `${method} ${path} non-JSON response`, {
+      targetUrl,
+      contentType,
+      durationMs,
+    });
+    throw new ApiError(msg, { status: res.status, isNetworkError: true });
   }
 
   uiLog('info', 'api', `${method} ${path}`, {
