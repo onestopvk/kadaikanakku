@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { env } from 'hono/adapter';
 import { bodyLimit } from 'hono/body-limit';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { Index } from '@upstash/vector';
 import { BUILTIN_PRESET_IDS, SHOP_PRESETS } from './data/presets';
 import type { ShopPresetTemplate } from './types/shop';
@@ -19,6 +20,7 @@ export type AppBindings = {
 type AppContext = Context<{ Bindings: AppBindings }>;
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const SESSION_COOKIE_NAME = 'kk_session';
 const PBKDF2_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -354,6 +356,34 @@ async function hmacSignBase64Url(secret: string, data: string): Promise<string> 
   return bytesToBase64Url(new Uint8Array(sig));
 }
 
+function isHttpsRequest(c: AppContext): boolean {
+  const proto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  if (proto === 'https') return true;
+  if (proto === 'http') return false;
+  return c.req.url.startsWith('https://');
+}
+
+function setSessionCookie(c: AppContext, token: string): void {
+  const secure = isHttpsRequest(c);
+  setCookie(c, SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure,
+    sameSite: secure ? 'None' : 'Lax',
+    path: '/',
+    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+  });
+}
+
+function clearSessionCookie(c: AppContext): void {
+  const secure = isHttpsRequest(c);
+  deleteCookie(c, SESSION_COOKIE_NAME, {
+    httpOnly: true,
+    secure,
+    sameSite: secure ? 'None' : 'Lax',
+    path: '/',
+  });
+}
+
 async function issueSessionToken(
   c: AppContext,
   claims: Omit<TokenClaims, 'exp'>
@@ -366,7 +396,9 @@ async function issueSessionToken(
   });
   const payload = bytesToBase64Url(encoder.encode(payloadJson));
   const sig = await hmacSignBase64Url(getSessionSecret(c), payload);
-  return `${payload}.${sig}`;
+  const token = `${payload}.${sig}`;
+  setSessionCookie(c, token);
+  return token;
 }
 
 async function verifySessionToken(
@@ -562,8 +594,12 @@ function sanitizePresetPayload(
 
 function extractBearerToken(c: AppContext): string | undefined {
   const auth = c.req.header('authorization');
-  if (!auth || !auth.startsWith('Bearer ')) return undefined;
-  return auth.slice(7).trim();
+  if (auth && auth.startsWith('Bearer ')) {
+    const bearer = auth.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  const cookieToken = getCookie(c, SESSION_COOKIE_NAME)?.trim();
+  return cookieToken || undefined;
 }
 
 function getClientIp(c: AppContext): string {
@@ -962,6 +998,7 @@ app.use('/api/*', async (c, next) => {
   const origin = (c.req.header('origin') || '').replace(/\/$/, '');
   if (origin && allowedOrigins.has(origin)) {
     c.header('Access-Control-Allow-Origin', origin);
+    c.header('Access-Control-Allow-Credentials', 'true');
     c.header('Vary', 'Origin');
     c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -1006,6 +1043,58 @@ app.get('/api/auth/status', async (c) => {
   await ensureCloudAuthLoaded(c);
   return c.json({
     superAdminConfigured: Boolean(getEnvSuperAdmin(c)),
+  });
+});
+
+app.get('/api/auth/me', async (c) => {
+  const token = extractBearerToken(c);
+  if (!token) {
+    return c.json({ authenticated: false, user: null });
+  }
+  const claims = await verifySessionToken(c, token);
+  if (!claims) {
+    clearSessionCookie(c);
+    return c.json({ authenticated: false, user: null });
+  }
+
+  if (claims.role === 'super_admin') {
+    const envSa = getEnvSuperAdmin(c);
+    if (!envSa || envSa.email !== claims.email) {
+      clearSessionCookie(c);
+      return c.json({ authenticated: false, user: null });
+    }
+    return c.json({
+      authenticated: true,
+      token,
+      user: {
+        id: 'super_admin',
+        role: 'super_admin' as const,
+        shopId: 'super_admin_shop',
+        shopName: 'Super Admin',
+        shopType: 'pakoda_soup',
+        name: 'Super Admin',
+        email: envSa.email,
+        status: 'verified' as const,
+        mustChangePassword: false,
+        createdAt: Date.now(),
+        otpSetAt: null,
+        otpExpiresAt: null,
+        verifiedAt: Date.now(),
+      },
+    });
+  }
+
+  await ensureCloudAuthLoaded(c);
+  const user = usersById.get(claims.userId);
+  if (!user || user.status !== 'verified') {
+    clearSessionCookie(c);
+    return c.json({ authenticated: false, user: null });
+  }
+
+  return c.json({
+    authenticated: true,
+    token,
+    user: toPublicUser(user),
   });
 });
 
@@ -1404,6 +1493,7 @@ app.post('/api/auth/login', async (c) => {
 app.post('/api/auth/logout', (c) => {
   const token = extractBearerToken(c);
   if (token) revokedTokens.add(token);
+  clearSessionCookie(c);
   return c.json({ ok: true });
 });
 

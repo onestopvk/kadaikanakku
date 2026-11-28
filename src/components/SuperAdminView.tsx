@@ -24,8 +24,6 @@ import type {
 import { apiRequest } from '../utils/api';
 import { getText } from '../data/i18n';
 import { SuperAdminPresetsPanel } from './SuperAdminPresetsPanel';
-import { DefaultScreenCard } from './DefaultScreenCard';
-import type { DefaultScreenId } from '../hooks/useDefaultScreen';
 
 interface SuperAdminViewProps {
   lang: Language;
@@ -33,8 +31,6 @@ interface SuperAdminViewProps {
   currentUser: UserAccount;
   activeSection: SuperAdminSection;
   onChangeSection: (section: SuperAdminSection) => void;
-  defaultScreen: DefaultScreenId;
-  onChangeDefaultScreen: (screen: DefaultScreenId) => void;
   presetsList: ShopPresetTemplate[];
   onSavePreset: (
     token: string | null,
@@ -60,8 +56,6 @@ export function SuperAdminView({
   currentUser,
   activeSection,
   onChangeSection,
-  defaultScreen,
-  onChangeDefaultScreen,
   presetsList,
   onSavePreset,
   onDeletePreset,
@@ -383,15 +377,6 @@ export function SuperAdminView({
             </p>
           </div>
         </div>
-
-        <DefaultScreenCard
-          lang={lang}
-          role={currentUser.role}
-          value={defaultScreen}
-          onChange={onChangeDefaultScreen}
-          onNotify={onNotify}
-          compact
-        />
       </div>
 
       {/* Section Switcher Strip (mirrors desktop/mobile tabs nicely for quick switching) */}

@@ -523,9 +523,9 @@ export const STRINGS = {
     resetOtpReadyStatus: 'Reset OTP Ready',
     issueResetOtpBtn: 'Reset OTP',
     copyResetOtpMsg: 'Copy Reset OTP',
-    defaultScreenTitle: 'Default Screen on Load',
-    defaultScreenDesc: 'Choose which screen opens first when you load the app (saved for your account on this device).',
-    defaultScreenSavedToast: 'Default screen set to',
+    defaultScreenTitle: 'Start Screen',
+    defaultScreenDesc: 'Screen opened first after sign-in on this device.',
+    defaultScreenSavedToast: 'Start screen set to',
   },
 } as const;
 

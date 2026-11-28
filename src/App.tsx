@@ -230,6 +230,17 @@ export default function App() {
       auth.user?.shopName ||
       configuredAppName;
 
+  if (auth.restoring) {
+    return (
+      <div className="min-h-screen bg-[#F7F8F9] flex items-center justify-center px-4">
+        <div className="text-center space-y-2">
+          <div className="w-8 h-8 border-2 border-[#0D6E52] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-slate-700">{configuredAppName}</p>
+        </div>
+      </div>
+    );
+  }
+
   // Gate app behind unified Sign In / Shop Sign Up / Manual OTP screen
   if (!auth.isLoggedIn || !auth.user) {
     return (
@@ -378,8 +389,6 @@ export default function App() {
             currentUser={auth.user}
             activeSection={superAdminSection}
             onChangeSection={setSuperAdminSection}
-            defaultScreen={defaultScreen}
-            onChangeDefaultScreen={setDefaultScreen}
             presetsList={presetsCatalog.presetsList}
             onSavePreset={presetsCatalog.savePreset}
             onDeletePreset={presetsCatalog.deletePreset}

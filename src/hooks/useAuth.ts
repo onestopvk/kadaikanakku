@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import type { ShopType, UserAccount } from '../types/shop';
 import { apiRequest, apiUrl } from '../utils/api';
 
@@ -11,10 +11,36 @@ export interface LoginResult {
 }
 
 export function useAuth() {
-  // Keep session token strictly in React memory (never localStorage/sessionStorage)
+  // Keep session token strictly in React memory (persisted across refresh via server HttpOnly cookie)
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserAccount | null>(null);
+  const [restoring, setRestoring] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiRequest<{
+          authenticated: boolean;
+          token?: string;
+          user: UserAccount | null;
+        }>('/api/auth/me');
+        if (!active) return;
+        if (res.authenticated && res.token && res.user) {
+          setToken(res.token);
+          setUser(res.user);
+        }
+      } catch {
+        // Offline or unauthenticated — fall through to Sign In screen
+      } finally {
+        if (active) setRestoring(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const signupShopAdmin = useCallback(
     async (params: {
@@ -69,6 +95,7 @@ export function useAuth() {
       const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
@@ -177,6 +204,7 @@ export function useAuth() {
   return {
     token,
     user,
+    restoring,
     role: user?.role ?? null,
     isLoggedIn: Boolean(token && user),
     error,
