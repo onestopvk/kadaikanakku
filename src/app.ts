@@ -15,6 +15,7 @@ export type AppBindings = {
   SUPER_ADMIN_PASSWORD?: string;
   ADMIN_SESSION_SECRET?: string;
   ALLOWED_ORIGINS?: string;
+  ASSETS?: { fetch: (req: Request) => Promise<Response> };
 };
 
 type AppContext = Context<{ Bindings: AppBindings }>;
@@ -3534,6 +3535,142 @@ app.post('/api/superadmin/upstash/orphans/delete', async (c) => {
     });
     return c.json({ error: msg }, 502);
   }
+});
+
+interface ApkManifestInfo {
+  available: boolean;
+  filename?: string;
+  sizeBytes?: number;
+  updatedAt?: number;
+  downloadUrl?: string;
+}
+
+async function resolveApkFromDisk(): Promise<{
+  filePath: string;
+  filename: string;
+  sizeBytes: number;
+  updatedAt: number;
+} | null> {
+  try {
+    const proc = (globalThis as { process?: { cwd?: () => string; versions?: { node?: string } } })
+      .process;
+    if (!proc?.versions?.node || typeof proc.cwd !== 'function') return null;
+
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const apkDir = pathMod.resolve(proc.cwd(), 'backend/resources/apk');
+    if (!fsMod.existsSync(apkDir)) return null;
+
+    const entries = fsMod.readdirSync(apkDir, { withFileTypes: true });
+    let latest: {
+      filePath: string;
+      filename: string;
+      sizeBytes: number;
+      updatedAt: number;
+    } | null = null;
+
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.apk')) continue;
+      const fullPath = pathMod.join(apkDir, entry.name);
+      const stat = fsMod.statSync(fullPath);
+      if (!stat.isFile() || stat.size <= 0) continue;
+      if (!latest || stat.mtimeMs > latest.updatedAt) {
+        latest = {
+          filePath: fullPath,
+          filename: entry.name,
+          sizeBytes: stat.size,
+          updatedAt: Math.round(stat.mtimeMs),
+        };
+      }
+    }
+    return latest;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveApkManifest(c: AppContext): Promise<ApkManifestInfo> {
+  const diskApk = await resolveApkFromDisk();
+  if (diskApk) {
+    return {
+      available: true,
+      filename: diskApk.filename,
+      sizeBytes: diskApk.sizeBytes,
+      updatedAt: diskApk.updatedAt,
+      downloadUrl: '/api/apk/download',
+    };
+  }
+
+  try {
+    const assets = c.env?.ASSETS;
+    if (assets && typeof assets.fetch === 'function') {
+      const manifestUrl = new URL('/apk/manifest.json', c.req.url);
+      const res = await assets.fetch(new Request(manifestUrl.toString()));
+      if (res.ok) {
+        const data = (await res.json()) as ApkManifestInfo;
+        if (data && data.available && data.filename) {
+          return {
+            available: true,
+            filename: data.filename,
+            sizeBytes: data.sizeBytes,
+            updatedAt: data.updatedAt,
+            downloadUrl: '/api/apk/download',
+          };
+        }
+      }
+    }
+  } catch {
+    // ignore asset manifest lookup failures
+  }
+
+  return { available: false };
+}
+
+app.get('/api/apk/info', async (c) => {
+  const manifest = await resolveApkManifest(c);
+  c.header('Cache-Control', 'no-store');
+  return c.json(manifest);
+});
+
+app.get('/api/apk/download', async (c) => {
+  const diskApk = await resolveApkFromDisk();
+  if (diskApk) {
+    try {
+      const fsMod = await import('node:fs');
+      const buf = fsMod.readFileSync(diskApk.filePath);
+      const safeName = diskApk.filename.replace(/["\\\r\n]/g, '_');
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.android.package-archive',
+          'Content-Disposition': `attachment; filename="${safeName}"`,
+          'Content-Length': String(buf.byteLength),
+          'Cache-Control': 'no-store',
+        },
+      });
+    } catch {
+      return c.json({ error: 'Failed to read APK file.' }, 500);
+    }
+  }
+
+  const assets = c.env?.ASSETS;
+  if (assets && typeof assets.fetch === 'function') {
+    const manifest = await resolveApkManifest(c);
+    if (manifest.available && manifest.filename) {
+      const assetUrl = new URL(`/apk/${encodeURIComponent(manifest.filename)}`, c.req.url);
+      const assetRes = await assets.fetch(new Request(assetUrl.toString()));
+      if (assetRes.ok && assetRes.body) {
+        const safeName = manifest.filename.replace(/["\\\r\n]/g, '_');
+        const headers = new Headers(assetRes.headers);
+        headers.set('Content-Type', 'application/vnd.android.package-archive');
+        headers.set('Content-Disposition', `attachment; filename="${safeName}"`);
+        headers.set('Cache-Control', 'no-store');
+        return new Response(assetRes.body, { status: 200, headers });
+      }
+    }
+  }
+
+  return c.json({ error: 'No APK file found in backend/resources/apk/.' }, 404);
 });
 
 app.notFound((c) => c.json({ error: 'API route not found.' }, 404));

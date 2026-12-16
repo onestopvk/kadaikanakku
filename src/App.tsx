@@ -7,6 +7,7 @@ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   Receipt,
   Wallet,
+  WalletCards,
   BookOpen,
   ShieldCheck,
   Store,
@@ -42,11 +43,13 @@ import { usePresetsCatalog } from './hooks/usePresetsCatalog';
 import { useShopStore } from './hooks/useShopStore';
 import { useDefaultScreen, readSavedDefaultScreen } from './hooks/useDefaultScreen';
 import { useSimpleMode, readSavedSimpleMode } from './hooks/useSimpleMode';
+import { usePersonalExpenses } from './hooks/usePersonalExpenses';
 import { subscribeQuickActions, type QuickAction } from './utils/quickActions';
 import { BillingView } from './components/BillingView';
 import { ExpenseView } from './components/ExpenseView';
 import { SimpleEntryView } from './components/SimpleEntryView';
 import { LedgerView } from './components/LedgerView';
+import { PersonalExpenseView } from './components/PersonalExpenseView';
 import { ShopAdminView } from './components/ShopAdminView';
 import { SuperAdminView } from './components/SuperAdminView';
 import { StaffProfileView } from './components/StaffProfileView';
@@ -104,6 +107,7 @@ export default function App() {
     auth.user?.role ?? null
   );
   const { simpleMode, setSimpleMode } = useSimpleMode(auth.user?.id ?? null);
+  const personalExpenses = usePersonalExpenses(auth.user?.id ?? null);
 
   const t = getText(store.lang);
   const [activeTab, setActiveTab] = useState<AppTab>('billing');
@@ -377,11 +381,13 @@ export default function App() {
       ? [
           { id: 'expense' as AppTab, label: entryLabel, icon: Wallet },
           { id: 'ledger' as AppTab, label: t.navLedger, icon: BookOpen },
+          { id: 'personal' as AppTab, label: t.navPersonal, icon: WalletCards },
         ]
       : [
           { id: 'billing' as AppTab, label: t.navBill, icon: Receipt },
           { id: 'expense' as AppTab, label: entryLabel, icon: Wallet },
           { id: 'ledger' as AppTab, label: t.navLedger, icon: BookOpen },
+          { id: 'personal' as AppTab, label: t.navPersonal, icon: WalletCards },
         ];
     if (role === 'shop_admin') {
       return [...base, { id: 'shop_admin', label: t.navShopAdmin, icon: ShieldCheck }];
@@ -579,7 +585,7 @@ export default function App() {
           </button>
 
           {/* Zone 2: Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-6">
             {isSuperAdmin
               ? superAdminNavItems.map((item) => {
                   const active = superAdminSection === item.id;
@@ -762,6 +768,21 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'personal' && (
+              <PersonalExpenseView
+                lang={store.lang}
+                entries={personalExpenses.entries}
+                categories={personalExpenses.categories}
+                defaultPaymentMode={store.profile.defaultPaymentMode}
+                onAddEntry={personalExpenses.addEntry}
+                onUpdateEntry={personalExpenses.updateEntry}
+                onDeleteEntry={personalExpenses.deleteEntry}
+                onAddCategory={personalExpenses.addCategory}
+                onDeleteCategory={personalExpenses.deleteCategory}
+                onNotify={(msg) => showToast(msg)}
+              />
+            )}
+
             {activeTab === 'shop_admin' && canManageShop && (
               <ShopAdminView
                 lang={store.lang}
@@ -906,7 +927,11 @@ export default function App() {
         ) : (
           <div
             className={`grid ${
-              shopNavItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4'
+              shopNavItems.length === 5
+                ? 'grid-cols-5'
+                : shopNavItems.length === 4
+                ? 'grid-cols-4'
+                : 'grid-cols-3'
             } h-[62px] items-center`}
           >
             {shopNavItems.map((item) => {

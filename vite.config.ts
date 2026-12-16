@@ -16,6 +16,50 @@ const DEV_WORKER_ENV_KEYS = [
   'ALLOWED_ORIGINS',
 ] as const;
 
+function findLatestApkInResources(rootDir: string): {
+  filePath: string;
+  filename: string;
+  sizeBytes: number;
+  updatedAt: number;
+} | null {
+  const apkDir = path.resolve(rootDir, 'backend/resources/apk');
+  if (!fs.existsSync(apkDir)) return null;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(apkDir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+
+  let latest: {
+    filePath: string;
+    filename: string;
+    sizeBytes: number;
+    updatedAt: number;
+  } | null = null;
+
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.apk')) continue;
+    const fullPath = path.join(apkDir, entry.name);
+    try {
+      const stat = fs.statSync(fullPath);
+      if (!stat.isFile() || stat.size <= 0) continue;
+      if (!latest || stat.mtimeMs > latest.updatedAt) {
+        latest = {
+          filePath: fullPath,
+          filename: entry.name,
+          sizeBytes: stat.size,
+          updatedAt: Math.round(stat.mtimeMs),
+        };
+      }
+    } catch {
+      // ignore unreadable entry
+    }
+  }
+
+  return latest;
+}
+
 export default defineConfig(({ command }) => {
   // In local dev only (`vite`), bridge container/OS env vars into the Miniflare worker
   // when not already set in `.dev.vars`. Never inject secrets during `vite build`.
@@ -33,6 +77,112 @@ export default defineConfig(({ command }) => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'backend-resources-apk',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const reqPath = (req.url || '').split('?')[0];
+            if (reqPath !== '/api/apk/info' && reqPath !== '/api/apk/download') {
+              next();
+              return;
+            }
+
+            const apk = findLatestApkInResources(__dirname);
+
+            if (reqPath === '/api/apk/info') {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.end(
+                JSON.stringify(
+                  apk
+                    ? {
+                        available: true,
+                        filename: apk.filename,
+                        sizeBytes: apk.sizeBytes,
+                        updatedAt: apk.updatedAt,
+                        downloadUrl: '/api/apk/download',
+                      }
+                    : { available: false }
+                )
+              );
+              return;
+            }
+
+            if (!apk) {
+              res.statusCode = 404;
+              res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              res.end(
+                JSON.stringify({
+                  error: 'No APK file found in backend/resources/apk/',
+                })
+              );
+              return;
+            }
+
+            const safeFilename = apk.filename.replace(/["\\\r\n]/g, '_');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+            res.setHeader(
+              'Content-Disposition',
+              `attachment; filename="${safeFilename}"`
+            );
+            res.setHeader('Content-Length', String(apk.sizeBytes));
+            res.setHeader('Cache-Control', 'no-store');
+            const stream = fs.createReadStream(apk.filePath);
+            stream.on('error', () => {
+              if (!res.headersSent) {
+                res.statusCode = 500;
+                res.end('Failed to read APK file');
+              } else {
+                res.destroy();
+              }
+            });
+            stream.pipe(res);
+          });
+        },
+        apply: undefined,
+        closeBundle(error?: Error): void {
+          if (error || command !== 'build') {
+            return;
+          }
+          const apk = findLatestApkInResources(__dirname);
+          for (const outRoot of [
+            path.resolve(__dirname, 'dist/client'),
+            path.resolve(__dirname, 'dist'),
+          ]) {
+            if (!fs.existsSync(outRoot)) continue;
+            // Only write into dist if it's a client root (dist/client or dist with index.html)
+            if (
+              outRoot.endsWith('dist') &&
+              !fs.existsSync(path.join(outRoot, 'index.html'))
+            ) {
+              continue;
+            }
+            const apkOutDir = path.join(outRoot, 'apk');
+            fs.mkdirSync(apkOutDir, { recursive: true });
+
+            if (apk) {
+              fs.copyFileSync(apk.filePath, path.join(apkOutDir, apk.filename));
+              fs.writeFileSync(
+                path.join(apkOutDir, 'manifest.json'),
+                JSON.stringify({
+                  available: true,
+                  filename: apk.filename,
+                  sizeBytes: apk.sizeBytes,
+                  updatedAt: apk.updatedAt,
+                  downloadUrl: `/apk/${encodeURIComponent(apk.filename)}`,
+                })
+              );
+            } else {
+              fs.writeFileSync(
+                path.join(apkOutDir, 'manifest.json'),
+                JSON.stringify({ available: false })
+              );
+            }
+          }
+        },
+      },
       cloudflare({
         inspectorPort: false,
         config:

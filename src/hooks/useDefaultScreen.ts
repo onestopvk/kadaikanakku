@@ -5,8 +5,8 @@ export type DefaultScreenId = AppTab | SuperAdminSection;
 
 const STORAGE_PREFIX = 'kk_default_screen_v1_';
 
-export const SHOP_ADMIN_SCREENS: AppTab[] = ['billing', 'expense', 'ledger', 'shop_admin'];
-export const STAFF_SCREENS: AppTab[] = ['billing', 'expense', 'ledger', 'profile'];
+export const SHOP_ADMIN_SCREENS: AppTab[] = ['billing', 'expense', 'ledger', 'personal', 'shop_admin'];
+export const STAFF_SCREENS: AppTab[] = ['billing', 'expense', 'ledger', 'personal', 'profile'];
 export const SUPER_ADMIN_SCREENS: SuperAdminSection[] = ['shops', 'staff', 'presets', 'upstash'];
 
 export function getAllowedScreensForRole(role: UserRole): DefaultScreenId[] {

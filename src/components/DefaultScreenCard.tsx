@@ -4,6 +4,7 @@ import {
   Check,
   Receipt,
   Wallet,
+  WalletCards,
   BookOpen,
   ShieldCheck,
   User,
@@ -52,12 +53,14 @@ export function DefaultScreenCard({
           ...(!simpleMode ? [{ id: 'billing' as DefaultScreenId, label: t.navBill, icon: Receipt }] : []),
           { id: 'expense' as DefaultScreenId, label: simpleMode ? t.navSimpleEntry : t.navExpense, icon: Wallet },
           { id: 'ledger' as DefaultScreenId, label: t.navLedger, icon: BookOpen },
+          { id: 'personal' as DefaultScreenId, label: t.navPersonal, icon: WalletCards },
           { id: 'shop_admin' as DefaultScreenId, label: t.navShopAdmin, icon: ShieldCheck },
         ]
       : [
           ...(!simpleMode ? [{ id: 'billing' as DefaultScreenId, label: t.navBill, icon: Receipt }] : []),
           { id: 'expense' as DefaultScreenId, label: simpleMode ? t.navSimpleEntry : t.navExpense, icon: Wallet },
           { id: 'ledger' as DefaultScreenId, label: t.navLedger, icon: BookOpen },
+          { id: 'personal' as DefaultScreenId, label: t.navPersonal, icon: WalletCards },
           { id: 'profile' as DefaultScreenId, label: t.navProfile, icon: User },
         ];
 

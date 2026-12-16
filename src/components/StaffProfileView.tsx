@@ -4,6 +4,7 @@ import type { Language, UserAccount } from '../types/shop';
 import { getText } from '../data/i18n';
 import { DefaultScreenCard } from './DefaultScreenCard';
 import { SimpleModeCard } from './SimpleModeCard';
+import { ApkDownloadCard } from './ApkDownloadCard';
 import type { DefaultScreenId } from '../hooks/useDefaultScreen';
 
 interface StaffProfileViewProps {
@@ -111,6 +112,9 @@ export function StaffProfileView({
         onChange={onChangeDefaultScreen}
         onNotify={onNotify}
       />
+
+      {/* Web-only Android APK Download */}
+      <ApkDownloadCard lang={lang} />
 
       {/* Change Password Form */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">

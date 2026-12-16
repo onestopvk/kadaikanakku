@@ -17,6 +17,7 @@ import type { LoginResult } from '../hooks/useAuth';
 import { getText } from '../data/i18n';
 import { readLastBranding } from '../utils/shopBranding';
 import { ShopBrandIcon } from './ShopBrandIcon';
+import { ApkDownloadCard } from './ApkDownloadCard';
 
 type AuthMode = 'login' | 'signup' | 'verify_otp' | 'forgot_password';
 
@@ -729,6 +730,8 @@ export function AuthScreen({
               </div>
             )}
           </div>
+
+          <ApkDownloadCard lang={lang} compact />
         </div>
       </main>
     </div>

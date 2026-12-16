@@ -10,7 +10,14 @@ export type UserAccountStatus = 'pending_otp' | 'otp_sent' | 'verified';
 
 export type SuperAdminSection = 'shops' | 'staff' | 'presets' | 'upstash';
 
-export type AppTab = 'billing' | 'expense' | 'ledger' | 'shop_admin' | 'super_admin' | 'profile';
+export type AppTab =
+  | 'billing'
+  | 'expense'
+  | 'ledger'
+  | 'personal'
+  | 'shop_admin'
+  | 'super_admin'
+  | 'profile';
 
 export interface ProductCategory {
   id: string;
@@ -35,6 +42,26 @@ export interface ExpenseCategory {
   nameEn: string;
   sortOrder?: number;
   updatedAt?: number;
+}
+
+export interface PersonalExpenseCategory {
+  id: string;
+  nameTa: string;
+  nameEn: string;
+  isDefault?: boolean;
+  createdAt: number;
+}
+
+export interface PersonalExpenseEntry {
+  id: string;
+  amount: number;
+  categoryId: string;
+  categoryNameTa: string;
+  categoryNameEn: string;
+  paymentMode: PaymentMode;
+  note: string;
+  timestamp: number;
+  updatedAt: number;
 }
 
 export interface BillLineItem {

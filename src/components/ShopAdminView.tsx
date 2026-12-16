@@ -39,6 +39,7 @@ import { ContactsView } from './ContactsView';
 import { DefaultScreenCard } from './DefaultScreenCard';
 import { AppBrandingCard } from './AppBrandingCard';
 import { SimpleModeCard } from './SimpleModeCard';
+import { ApkDownloadCard } from './ApkDownloadCard';
 import type { DefaultScreenId } from '../hooks/useDefaultScreen';
 
 interface ShopAdminViewProps {
@@ -875,6 +876,8 @@ export function ShopAdminView({
               onChange={onChangeDefaultScreen}
               onNotify={onNotify}
             />
+
+            <ApkDownloadCard lang={lang} />
 
             <form
               onSubmit={handleSaveShopNames}

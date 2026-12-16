@@ -199,3 +199,14 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
   ```
 
   Then use **Build → Build Bundle(s) / APK(s) → Build APK(s)** or **Build → Generate Signed Bundle / APK...**.
+
+### Step 4: Host the APK for Web Download (Optional)
+
+Copy your built `.apk` (for example, `kadai-kanakku.apk`) into:
+
+```text
+backend/resources/apk/
+```
+
+The web app automatically detects the latest `.apk` in `backend/resources/apk/` and enables the **Download APK** button on the sign-in page and inside Shop Settings / Account (and packages it into `dist/client/apk/` on `npm run build` / `npm run deploy`).
+
