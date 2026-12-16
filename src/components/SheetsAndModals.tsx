@@ -18,6 +18,13 @@ import type {
   ProductCategory,
 } from '../types/shop';
 import { formatInr, getText } from '../data/i18n';
+import {
+  formatDateKeyShort,
+  formatEntryDateChip,
+  getTodayDateKey,
+  isTodayDateKey,
+} from '../utils/entryDate';
+import { EntryDatePanel, EntryDateTrigger } from './EntryDatePicker';
 
 // ============================================================================
 // 1. QUANTITY PICKER BOTTOM SHEET
@@ -150,9 +157,22 @@ interface CustomAmountModalProps {
   open: boolean;
   lang: Language;
   paymentMode: PaymentMode;
+  dateKey?: string;
   hasExistingCartItems: boolean;
-  onAdd: (labelTa: string, labelEn: string, amount: number, paymentMode: PaymentMode) => void;
-  onQuickSave?: (labelTa: string, labelEn: string, amount: number, paymentMode: PaymentMode) => void;
+  onAdd: (
+    labelTa: string,
+    labelEn: string,
+    amount: number,
+    paymentMode: PaymentMode,
+    dateKey: string
+  ) => void;
+  onQuickSave?: (
+    labelTa: string,
+    labelEn: string,
+    amount: number,
+    paymentMode: PaymentMode,
+    dateKey: string
+  ) => void;
   onClose: () => void;
 }
 
@@ -160,6 +180,7 @@ export function CustomAmountModal({
   open,
   lang,
   paymentMode,
+  dateKey,
   hasExistingCartItems,
   onAdd,
   onQuickSave,
@@ -169,19 +190,24 @@ export function CustomAmountModal({
   const [amount, setAmount] = useState('');
   const [label, setLabel] = useState('');
   const [selectedMode, setSelectedMode] = useState<PaymentMode>(paymentMode);
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(() => dateKey || getTodayDateKey());
+  const [dateOpen, setDateOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
       setAmount('');
       setLabel('');
       setSelectedMode(paymentMode);
+      setSelectedDateKey(dateKey || getTodayDateKey());
+      setDateOpen(false);
     }
-  }, [open, paymentMode]);
+  }, [open, paymentMode, dateKey]);
 
   if (!open) return null;
 
   const numAmount = Number(amount);
   const canSubmit = Number.isFinite(numAmount) && numAmount > 0;
+  const isBackdated = !isTodayDateKey(selectedDateKey);
 
   const buildPayload = () => {
     const clean = label.trim();
@@ -195,14 +221,14 @@ export function CustomAmountModal({
     if (e) e.preventDefault();
     if (!canSubmit) return;
     const { taLabel, enLabel, rounded } = buildPayload();
-    onAdd(taLabel, enLabel, rounded, selectedMode);
+    onAdd(taLabel, enLabel, rounded, selectedMode, selectedDateKey);
     onClose();
   };
 
   const handleQuickSave = () => {
     if (!canSubmit || !onQuickSave) return;
     const { taLabel, enLabel, rounded } = buildPayload();
-    onQuickSave(taLabel, enLabel, rounded, selectedMode);
+    onQuickSave(taLabel, enLabel, rounded, selectedMode, selectedDateKey);
     onClose();
   };
 
@@ -260,10 +286,32 @@ export function CustomAmountModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1.5">
-              {t.paymentLabel}
-            </label>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-medium text-slate-600">
+                {t.paymentLabel}
+              </label>
+              <EntryDateTrigger
+                dateKey={selectedDateKey}
+                open={dateOpen}
+                lang={lang}
+                onToggle={() => setDateOpen((v) => !v)}
+                onResetToday={() => {
+                  setSelectedDateKey(getTodayDateKey());
+                  setDateOpen(false);
+                }}
+              />
+            </div>
+            <EntryDatePanel
+              open={dateOpen}
+              dateKey={selectedDateKey}
+              lang={lang}
+              onChange={(nextKey) => {
+                setSelectedDateKey(nextKey);
+                setDateOpen(false);
+              }}
+              onClose={() => setDateOpen(false)}
+            />
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
               <button
                 type="button"
@@ -315,14 +363,16 @@ export function CustomAmountModal({
               >
                 {t.apply}
               </button>
-              <button
-                type="button"
-                disabled={!canSubmit}
-                onClick={handleQuickSave}
-                className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0D6E52] text-white font-semibold text-sm hover:bg-[#09543E] disabled:opacity-40 active:scale-[0.99] transition-all whitespace-nowrap"
-              >
-                {t.saveBill} {canSubmit ? `· ${formatInr(numAmount)}` : ''}
-              </button>
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  onClick={handleQuickSave}
+                  className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0D6E52] text-white font-semibold text-sm hover:bg-[#09543E] disabled:opacity-40 active:scale-[0.99] transition-all whitespace-nowrap"
+                >
+                  {t.saveBill}
+                  {isBackdated ? ` (${formatEntryDateChip(selectedDateKey, lang)})` : ''}{' '}
+                  {canSubmit ? `· ${formatInr(numAmount)}` : ''}
+                </button>
             </div>
           ) : (
             <button
@@ -748,8 +798,10 @@ interface BillPreviewSheetProps {
   shopName: string;
   items: BillLineItem[];
   paymentMode: PaymentMode;
+  billDateKey?: string;
   lang: Language;
   onChangePaymentMode: (mode: PaymentMode) => void;
+  onChangeBillDateKey?: (dateKey: string) => void;
   onAdjustItemQty: (itemId: string, delta: number) => void;
   onConfirmSave: () => void;
   onClose: () => void;
@@ -760,22 +812,28 @@ export function BillPreviewSheet({
   shopName,
   items,
   paymentMode,
+  billDateKey,
   lang,
   onChangePaymentMode,
+  onChangeBillDateKey,
   onAdjustItemQty,
   onConfirmSave,
   onClose,
 }: BillPreviewSheetProps) {
   const t = getText(lang);
   const [editMode, setEditMode] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
 
   // Always start in clean read-only preview mode whenever opened or closed
   useEffect(() => {
     setEditMode(false);
+    setDateOpen(false);
   }, [open]);
 
   if (!open || items.length === 0) return null;
 
+  const activeDateKey = billDateKey || getTodayDateKey();
+  const isBackdated = !isTodayDateKey(activeDateKey);
   const totalCount = items.reduce((sum, li) => sum + li.qty, 0);
   const totalAmount = items.reduce((sum, li) => sum + li.unitPrice * li.qty, 0);
   const nowStr = new Date().toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN', {
@@ -784,6 +842,7 @@ export function BillPreviewSheet({
     hour: 'numeric',
     minute: '2-digit',
   });
+  const headerDateLabel = isBackdated ? formatDateKeyShort(activeDateKey, lang) : nowStr;
 
   return (
     <div
@@ -804,7 +863,10 @@ export function BillPreviewSheet({
             </div>
             <div className="min-w-0">
               <p className="text-xs text-slate-500 truncate">
-                {t.previewBill} · {nowStr}
+                {t.previewBill} ·{' '}
+                <span className={isBackdated ? 'font-semibold text-amber-700' : ''}>
+                  {headerDateLabel}
+                </span>
               </p>
               <h3 className="text-base font-bold text-slate-900 truncate">{shopName}</h3>
             </div>
@@ -916,43 +978,101 @@ export function BillPreviewSheet({
         {/* Summary + Payment Mode (editable only in Edit Mode) + Confirm Actions */}
         <div className="pt-3 border-t border-dashed border-slate-200 space-y-3 shrink-0">
           {editMode ? (
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
-              <button
-                type="button"
-                onClick={() => onChangePaymentMode('cash')}
-                className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  paymentMode === 'cash'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Banknote className="w-4 h-4" />
-                <span>{t.cash}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangePaymentMode('upi')}
-                className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  paymentMode === 'upi'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Smartphone className="w-4 h-4" />
-                <span>{t.upi}</span>
-              </button>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => onChangePaymentMode('cash')}
+                  className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                    paymentMode === 'cash'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Banknote className="w-4 h-4" />
+                  <span>{t.cash}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangePaymentMode('upi')}
+                  className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                    paymentMode === 'upi'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>{t.upi}</span>
+                </button>
+              </div>
+              {onChangeBillDateKey && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-xs text-slate-500">
+                      {lang === 'ta' ? 'பில் தேதி' : 'Bill Date'}
+                    </span>
+                    <EntryDateTrigger
+                      dateKey={activeDateKey}
+                      open={dateOpen}
+                      lang={lang}
+                      onToggle={() => setDateOpen((v) => !v)}
+                      onResetToday={() => {
+                        onChangeBillDateKey(getTodayDateKey());
+                        setDateOpen(false);
+                      }}
+                    />
+                  </div>
+                  <EntryDatePanel
+                    open={dateOpen}
+                    dateKey={activeDateKey}
+                    lang={lang}
+                    onChange={(nextKey) => {
+                      onChangeBillDateKey(nextKey);
+                      setDateOpen(false);
+                    }}
+                    onClose={() => setDateOpen(false)}
+                  />
+                </div>
+              )}
             </div>
           ) : (
-            <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
-              <span>{t.paymentLabel}</span>
-              <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-                {paymentMode === 'upi' ? (
-                  <Smartphone className="w-3.5 h-3.5 text-slate-600" />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
+                <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+                  {paymentMode === 'upi' ? (
+                    <Smartphone className="w-3.5 h-3.5 text-slate-600" />
+                  ) : (
+                    <Banknote className="w-3.5 h-3.5 text-slate-600" />
+                  )}
+                  <span>{paymentMode === 'upi' ? t.upi : t.cash}</span>
+                </span>
+                {onChangeBillDateKey ? (
+                  <EntryDateTrigger
+                    dateKey={activeDateKey}
+                    open={dateOpen}
+                    lang={lang}
+                    onToggle={() => setDateOpen((v) => !v)}
+                    onResetToday={() => {
+                      onChangeBillDateKey(getTodayDateKey());
+                      setDateOpen(false);
+                    }}
+                  />
                 ) : (
-                  <Banknote className="w-3.5 h-3.5 text-slate-600" />
+                  <span>{t.paymentLabel}</span>
                 )}
-                <span>{paymentMode === 'upi' ? t.upi : t.cash}</span>
-              </span>
+              </div>
+              {onChangeBillDateKey && (
+                <EntryDatePanel
+                  open={dateOpen}
+                  dateKey={activeDateKey}
+                  lang={lang}
+                  onChange={(nextKey) => {
+                    onChangeBillDateKey(nextKey);
+                    setDateOpen(false);
+                  }}
+                  onClose={() => setDateOpen(false)}
+                />
+              )}
             </div>
           )}
 
@@ -979,9 +1099,12 @@ export function BillPreviewSheet({
                 onConfirmSave();
                 onClose();
               }}
-              className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold active:scale-[0.99] transition-all flex items-center justify-center gap-2 whitespace-nowrap"
+              className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold active:scale-[0.99] transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <span>{t.confirmSaveBill}</span>
+              <span>
+                {t.confirmSaveBill}
+                {isBackdated ? ` (${formatEntryDateChip(activeDateKey, lang)})` : ''}
+              </span>
               <span className="font-mono tabular-nums">· {formatInr(totalAmount)}</span>
             </button>
           </div>

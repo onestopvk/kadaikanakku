@@ -1,21 +1,51 @@
-export const API_BASE = (
+const CONFIGURED_API_BASE = (
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
   ''
 ).replace(/\/$/, '');
 
-export function apiUrl(path: string): string {
-  return `${API_BASE}${path}`;
-}
-
 export function isNativeCapacitorApp(): boolean {
   if (typeof window === 'undefined') return false;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  const cap = (
+    window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+    }
+  ).Capacitor;
   try {
     return Boolean(cap?.isNativePlatform?.());
   } catch {
     return false;
   }
+}
+
+export function isAndroidNativeApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (
+    window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+    }
+  ).Capacitor;
+  try {
+    if (cap?.getPlatform?.() === 'android') return true;
+    return Boolean(
+      cap?.isNativePlatform?.() &&
+        typeof navigator !== 'undefined' &&
+        /Android/i.test(navigator.userAgent)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function getApiBase(): string {
+  return isAndroidNativeApp() ? CONFIGURED_API_BASE : '';
+}
+
+export const API_BASE = getApiBase();
+
+export function apiUrl(path: string): string {
+  const base = getApiBase();
+  return base ? `${base}${path}` : path;
 }
 
 export class ApiError extends Error {
@@ -141,6 +171,7 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${options.adminToken}`;
   }
 
+  const activeBase = getApiBase();
   const targetUrl = apiUrl(path);
   const startedAt = Date.now();
   let res: Response;
@@ -155,8 +186,8 @@ export async function apiRequest<T>(
     const durationMs = Date.now() - startedAt;
     const rawMsg =
       networkErr instanceof Error ? networkErr.message : 'Network error connecting to server';
-    const msg = API_BASE
-      ? `Cannot reach server (${API_BASE}): ${rawMsg}`
+    const msg = activeBase
+      ? `Cannot reach server (${activeBase}): ${rawMsg}`
       : `Cannot reach server: ${rawMsg}`;
     uiLog('error', 'api', `${method} ${path} network failure`, {
       targetUrl,
@@ -185,7 +216,9 @@ export async function apiRequest<T>(
       typeof data?.error === 'string' && data.error.length > 0
         ? data.error
         : isLikelyMissingApiHost
-        ? `API endpoint not found (${res.status}). Check VITE_API_URL.`
+        ? isAndroidNativeApp()
+          ? `API endpoint not found (${res.status}). Check VITE_API_URL.`
+          : `API endpoint not found (${res.status}).`
         : `Request failed (${res.status})`;
     uiLog('error', 'api', `${method} ${path} failed`, {
       targetUrl,
@@ -213,9 +246,11 @@ export async function apiRequest<T>(
   }
 
   if (!isJsonResponse) {
-    const msg = API_BASE
-      ? `Server at ${API_BASE} returned non-JSON response. Check VITE_API_URL.`
-      : 'App received HTML instead of API JSON. Set VITE_API_URL to your deployed backend.';
+    const msg = activeBase
+      ? `Server at ${activeBase} returned non-JSON response. Check VITE_API_URL.`
+      : isAndroidNativeApp()
+      ? 'App received HTML instead of API JSON. Set VITE_API_URL to your deployed backend.'
+      : 'Server returned a non-JSON response.';
     uiLog('error', 'api', `${method} ${path} non-JSON response`, {
       targetUrl,
       contentType,

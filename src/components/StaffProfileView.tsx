@@ -3,6 +3,7 @@ import { User, KeyRound, LogOut, Store } from 'lucide-react';
 import type { Language, UserAccount } from '../types/shop';
 import { getText } from '../data/i18n';
 import { DefaultScreenCard } from './DefaultScreenCard';
+import { SimpleModeCard } from './SimpleModeCard';
 import type { DefaultScreenId } from '../hooks/useDefaultScreen';
 
 interface StaffProfileViewProps {
@@ -10,6 +11,8 @@ interface StaffProfileViewProps {
   user: UserAccount;
   defaultScreen: DefaultScreenId;
   onChangeDefaultScreen: (screen: DefaultScreenId) => void;
+  simpleMode: boolean;
+  onChangeSimpleMode: (enabled: boolean) => void;
   onChangePassword: (
     currentPassword: string,
     newPassword: string
@@ -23,6 +26,8 @@ export function StaffProfileView({
   user,
   defaultScreen,
   onChangeDefaultScreen,
+  simpleMode,
+  onChangeSimpleMode,
   onChangePassword,
   onLogout,
   onNotify,
@@ -89,11 +94,20 @@ export function StaffProfileView({
         )}
       </div>
 
+      {/* Elder-Friendly Simple Mode Toggle */}
+      <SimpleModeCard
+        lang={lang}
+        enabled={simpleMode}
+        onChange={onChangeSimpleMode}
+        onNotify={onNotify}
+      />
+
       {/* Default Screen on Load */}
       <DefaultScreenCard
         lang={lang}
         role={user.role}
         value={defaultScreen}
+        simpleMode={simpleMode}
         onChange={onChangeDefaultScreen}
         onNotify={onNotify}
       />

@@ -2,6 +2,15 @@ import React, { useState, useMemo } from 'react';
 import { Banknote, Smartphone, Trash2, Check, Plus, X } from 'lucide-react';
 import type { ExpenseCategory, Language, LedgerEntry, PaymentMode } from '../types/shop';
 import { formatInr, getText } from '../data/i18n';
+import {
+  formatDateKeyShort,
+  formatEntryDateChip,
+  getTodayDateKey,
+  isTodayDateKey,
+  resolveEntryTimestamp,
+  toDateKey,
+} from '../utils/entryDate';
+import { EntryDatePanel, EntryDateTrigger } from './EntryDatePicker';
 
 interface ExpenseViewProps {
   lang: Language;
@@ -16,6 +25,7 @@ interface ExpenseViewProps {
     categoryNameTa: string;
     categoryNameEn: string;
     note?: string;
+    timestamp?: number;
   }) => void;
   onDeleteEntry: (entryId: string) => void;
   onAddExpenseCategory?: (input: { nameTa: string; nameEn: string }) => ExpenseCategory | null;
@@ -53,6 +63,8 @@ export function ExpenseView({
   const [amount, setAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(defaultPaymentMode);
   const [note, setNote] = useState('');
+  const [entryDateKey, setEntryDateKey] = useState<string>(() => getTodayDateKey());
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [addingCatOpen, setAddingCatOpen] = useState(false);
   const [newCatTa, setNewCatTa] = useState('');
   const [newCatEn, setNewCatEn] = useState('');
@@ -62,6 +74,8 @@ export function ExpenseView({
   React.useEffect(() => {
     if (!quickEntryTrigger) return;
     setEntryType(quickEntryTrigger.mode);
+    setEntryDateKey(getTodayDateKey());
+    setDatePickerOpen(false);
     const timer = window.setTimeout(() => {
       amountInputRef.current?.focus();
     }, 60);
@@ -129,18 +143,19 @@ export function ExpenseView({
       categoryNameTa: cat.nameTa,
       categoryNameEn: cat.nameEn,
       note: note.trim(),
+      timestamp: resolveEntryTimestamp(entryDateKey),
     });
     setAmount('');
     setNote('');
   };
 
+  const isBackdated = !isTodayDateKey(entryDateKey);
+
   const recentNonBillEntries = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
     return entries
-      .filter((e) => e.source !== 'bill' && e.timestamp >= startOfToday.getTime())
+      .filter((e) => e.source !== 'bill' && toDateKey(e.timestamp) === entryDateKey)
       .slice(0, 10);
-  }, [entries]);
+  }, [entries, entryDateKey]);
 
   return (
     <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start space-y-5 lg:space-y-0">
@@ -177,7 +192,29 @@ export function ExpenseView({
 
         {/* Category Tile Grid + Inline Add Category Button */}
         <div className="space-y-2.5">
-          <p className="text-xs font-medium text-slate-600">{t.selectCategory}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-600">{t.selectCategory}</p>
+            <EntryDateTrigger
+              dateKey={entryDateKey}
+              open={datePickerOpen}
+              lang={lang}
+              onToggle={() => setDatePickerOpen((v) => !v)}
+              onResetToday={() => {
+                setEntryDateKey(getTodayDateKey());
+                setDatePickerOpen(false);
+              }}
+            />
+          </div>
+          <EntryDatePanel
+            open={datePickerOpen}
+            dateKey={entryDateKey}
+            lang={lang}
+            onChange={(nextKey) => {
+              setEntryDateKey(nextKey);
+              setDatePickerOpen(false);
+            }}
+            onClose={() => setDatePickerOpen(false)}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {activeCategories.map((cat) => {
               const selected = selectedCatId === cat.id;
@@ -376,15 +413,34 @@ export function ExpenseView({
           }`}
         >
           {entryType === 'expense' ? t.saveExpense : t.saveIncome}
+          {isBackdated ? ` (${formatEntryDateChip(entryDateKey, lang)})` : ''}
           {canSave ? ` · ${formatInr(numericAmount)}` : ''}
         </button>
       </form>
 
-      {/* RIGHT: TODAY'S RECENT EXPENSE / MISC ENTRIES */}
+      {/* RIGHT: SELECTED DATE'S RECENT EXPENSE / MISC ENTRIES */}
       <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-        <h2 className="text-base font-semibold text-slate-900 pb-3 border-b border-slate-100">
-          {t.todayExpenses}
-        </h2>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <h2 className="text-base font-semibold text-slate-900 truncate">
+            {isBackdated
+              ? `${formatDateKeyShort(entryDateKey, lang)} · ${
+                  lang === 'ta' ? 'பதிவுகள்' : 'Entries'
+                }`
+              : t.todayExpenses}
+          </h2>
+          {isBackdated && (
+            <button
+              type="button"
+              onClick={() => {
+                setEntryDateKey(getTodayDateKey());
+                setDatePickerOpen(false);
+              }}
+              className="text-xs font-semibold text-[#0D6E52] hover:underline whitespace-nowrap shrink-0"
+            >
+              {t.today}
+            </button>
+          )}
+        </div>
 
         {recentNonBillEntries.length === 0 ? (
           <div className="py-10 text-center">

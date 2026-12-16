@@ -19,6 +19,7 @@ interface DefaultScreenCardProps {
   lang: Language;
   role: UserRole;
   value: DefaultScreenId;
+  simpleMode?: boolean;
   onChange: (next: DefaultScreenId) => void;
   onNotify?: (msg: string) => void;
   compact?: boolean;
@@ -28,6 +29,7 @@ export function DefaultScreenCard({
   lang,
   role,
   value,
+  simpleMode = false,
   onChange,
   onNotify,
   compact = false,
@@ -47,17 +49,19 @@ export function DefaultScreenCard({
         ]
       : role === 'shop_admin'
       ? [
-          { id: 'billing', label: t.navBill, icon: Receipt },
-          { id: 'expense', label: t.navExpense, icon: Wallet },
-          { id: 'ledger', label: t.navLedger, icon: BookOpen },
-          { id: 'shop_admin', label: t.navShopAdmin, icon: ShieldCheck },
+          ...(!simpleMode ? [{ id: 'billing' as DefaultScreenId, label: t.navBill, icon: Receipt }] : []),
+          { id: 'expense' as DefaultScreenId, label: simpleMode ? t.navSimpleEntry : t.navExpense, icon: Wallet },
+          { id: 'ledger' as DefaultScreenId, label: t.navLedger, icon: BookOpen },
+          { id: 'shop_admin' as DefaultScreenId, label: t.navShopAdmin, icon: ShieldCheck },
         ]
       : [
-          { id: 'billing', label: t.navBill, icon: Receipt },
-          { id: 'expense', label: t.navExpense, icon: Wallet },
-          { id: 'ledger', label: t.navLedger, icon: BookOpen },
-          { id: 'profile', label: t.navProfile, icon: User },
+          ...(!simpleMode ? [{ id: 'billing' as DefaultScreenId, label: t.navBill, icon: Receipt }] : []),
+          { id: 'expense' as DefaultScreenId, label: simpleMode ? t.navSimpleEntry : t.navExpense, icon: Wallet },
+          { id: 'ledger' as DefaultScreenId, label: t.navLedger, icon: BookOpen },
+          { id: 'profile' as DefaultScreenId, label: t.navProfile, icon: User },
         ];
+
+  const effectiveValue = simpleMode && value === 'billing' ? 'expense' : value;
 
   const handleSelect = (id: DefaultScreenId, label: string) => {
     if (id === value) return;
@@ -110,7 +114,7 @@ export function DefaultScreenCard({
       <div className="grid grid-cols-2 gap-2">
         {options.map((opt) => {
           const Icon = opt.icon;
-          const active = value === opt.id;
+          const active = effectiveValue === opt.id;
           return (
             <button
               key={opt.id}

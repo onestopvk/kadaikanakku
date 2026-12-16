@@ -27,6 +27,13 @@ import {
   ProductEditorModal,
   QuantityPickerSheet,
 } from './SheetsAndModals';
+import {
+  formatEntryDateChip,
+  getTodayDateKey,
+  isTodayDateKey,
+  resolveEntryTimestamp,
+} from '../utils/entryDate';
+import { EntryDatePanel, EntryDateTrigger } from './EntryDatePicker';
 
 interface CustomLine {
   tempId: string;
@@ -46,7 +53,7 @@ interface BillingViewProps {
   canEditProducts: boolean;
   externalRepeatItems: BillLineItem[] | null;
   onConsumeExternalRepeat: () => void;
-  onSaveBill: (items: BillLineItem[], paymentMode: PaymentMode) => void;
+  onSaveBill: (items: BillLineItem[], paymentMode: PaymentMode, timestamp?: number) => void;
   onAddProduct: (data: { nameTa: string; nameEn: string; price: number; category: string }) => void;
   onUpdateProduct: (
     productId: string,
@@ -83,6 +90,9 @@ export function BillingView({
   const [cartQty, setCartQty] = useState<Record<string, number>>({});
   const [customLines, setCustomLines] = useState<CustomLine[]>([]);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(defaultPaymentMode);
+  const [billDateKey, setBillDateKey] = useState<string>(() => getTodayDateKey());
+  const [desktopDateOpen, setDesktopDateOpen] = useState(false);
+  const [mobileDateOpen, setMobileDateOpen] = useState(false);
   const [priceEditMode, setPriceEditMode] = useState(false);
 
   // Sheet / Modal state
@@ -213,13 +223,19 @@ export function BillingView({
   const handleClearCart = () => {
     setCartQty({});
     setCustomLines([]);
+    setMobileDateOpen(false);
   };
 
   const handleSave = () => {
     if (activeBillLines.length === 0) return;
-    onSaveBill(activeBillLines, paymentMode);
+    onSaveBill(activeBillLines, paymentMode, resolveEntryTimestamp(billDateKey));
     handleClearCart();
+    setBillDateKey(getTodayDateKey());
+    setDesktopDateOpen(false);
+    setMobileDateOpen(false);
   };
+
+  const isBillBackdated = !isTodayDateKey(billDateKey);
 
   const handleTogglePriceEdit = () => {
     if (!canEditProducts) return;
@@ -236,50 +252,38 @@ export function BillingView({
           activeBillLines.length > 0 ? 'pb-36 md:pb-44 lg:pb-0' : ''
         }`}
       >
-        {/* Top Action Strip: Daily Todo + Repeat Last Bill + Quick Price Edit */}
-        {(onOpenDailyTodo || lastBill || canEditProducts) && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-              {onOpenDailyTodo && (
-                <button
-                  type="button"
-                  onClick={onOpenDailyTodo}
-                  className={`min-h-[44px] px-3.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 ${
-                    todoAllDone && todoTotalCount > 0
-                      ? 'bg-emerald-50 border-[#0D6E52]/40 text-[#0D6E52]'
-                      : 'bg-white border-slate-200 hover:border-[#0D6E52] text-slate-900'
-                  }`}
-                >
-                  <ListChecks className="w-4 h-4 text-[#0D6E52]" />
-                  <span>{t.dailyTodoTitle}</span>
-                  {todoTotalCount > 0 && (
-                    <span className="font-mono tabular-nums text-xs px-1.5 py-0.5 rounded-md bg-emerald-50 text-[#0D6E52] border border-[#0D6E52]/20">
-                      {todoDoneCount}/{todoTotalCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {lastBill && lastBill.items && (
-                <button
-                  type="button"
-                  onClick={() => loadBillItemsIntoCart(lastBill.items!)}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-200 hover:border-[#0D6E52] text-slate-900 text-xs sm:text-sm font-semibold flex items-center gap-2 active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
-                >
-                  <RotateCcw className="w-4 h-4 text-[#0D6E52]" />
-                  <span>{t.repeatLast}</span>
-                  <span className="font-mono tabular-nums text-[#0D6E52]">
-                    {formatInr(lastBill.amount)}
+        {/* Top Action Bar: Daily Checklist (left) + Edit Prices (right) on one clean row */}
+        {(onOpenDailyTodo || canEditProducts) && (
+          <div className="flex items-center justify-between gap-2">
+            {onOpenDailyTodo ? (
+              <button
+                type="button"
+                onClick={onOpenDailyTodo}
+                className={`min-h-[42px] min-w-0 px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-all ${
+                  canEditProducts ? 'flex-1 sm:flex-initial' : ''
+                } ${
+                  todoAllDone && todoTotalCount > 0
+                    ? 'bg-emerald-50 border-[#0D6E52]/40 text-[#0D6E52]'
+                    : 'bg-white border-slate-200 hover:border-[#0D6E52] text-slate-900'
+                }`}
+              >
+                <ListChecks className="w-4 h-4 text-[#0D6E52] shrink-0" />
+                <span className="truncate">{t.dailyTodoTitle}</span>
+                {todoTotalCount > 0 && (
+                  <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md bg-emerald-50 text-[#0D6E52] border border-[#0D6E52]/20 shrink-0">
+                    {todoDoneCount}/{todoTotalCount}
                   </span>
-                </button>
-              )}
-            </div>
+                )}
+              </button>
+            ) : (
+              <div />
+            )}
 
             {canEditProducts && (
               <button
                 type="button"
                 onClick={handleTogglePriceEdit}
-                className={`min-h-[44px] px-3.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[42px] px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-colors whitespace-nowrap shrink-0 ${
                   priceEditMode
                     ? 'bg-amber-700 text-white border-amber-700'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -301,13 +305,21 @@ export function BillingView({
           </div>
         )}
 
-        {/* Recent 3 Orders Quick Repeat Strip (when more than 1 recent bill exists) */}
-        {recentBills.length > 1 && !priceEditMode && (
+        {/* Unified Single-Line Quick Repeat Strip (Repeat Last + Recent Orders) */}
+        {lastBill && lastBill.items && !priceEditMode && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            <span className="text-xs text-slate-500 whitespace-nowrap shrink-0">
-              {t.recentOrders}:
-            </span>
-            {recentBills.map((bill) => {
+            <button
+              type="button"
+              onClick={() => loadBillItemsIntoCart(lastBill.items!)}
+              className="min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0D6E52] text-slate-900 text-xs font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#0D6E52] shrink-0" />
+              <span>{t.repeatLast}</span>
+              <span className="font-mono tabular-nums text-[#0D6E52]">
+                {formatInr(lastBill.amount)}
+              </span>
+            </button>
+            {recentBills.slice(1).map((bill) => {
               const summary = (bill.items || [])
                 .slice(0, 2)
                 .map((i) => `${i.qty}× ${lang === 'ta' ? i.nameTa : i.nameEn}`)
@@ -318,9 +330,9 @@ export function BillingView({
                   key={bill.id}
                   type="button"
                   onClick={() => bill.items && loadBillItemsIntoCart(bill.items)}
-                  className="min-h-[38px] px-3 rounded-lg bg-white border border-slate-200 hover:border-[#0D6E52]/60 text-xs text-slate-700 flex items-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.98]"
+                  className="min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0D6E52]/60 text-xs text-slate-700 flex items-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.98]"
                 >
-                  <span className="truncate max-w-[165px]">
+                  <span className="truncate max-w-[150px]">
                     {summary}
                     {extra}
                   </span>
@@ -524,23 +536,47 @@ export function BillingView({
       {/* RIGHT: PERSISTENT DESKTOP LIVE BILL SLIP */}
       <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-20">
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-[#0D6E52]" />
-              <h2 className="text-base font-semibold text-slate-900">
-                {lang === 'ta' ? 'தற்போதைய பில்' : 'Current Bill'}
-              </h2>
+          <div className="pb-3.5 border-b border-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShoppingBag className="w-4 h-4 text-[#0D6E52] shrink-0" />
+                <h2 className="text-base font-semibold text-slate-900 truncate">
+                  {lang === 'ta' ? 'தற்போதைய பில்' : 'Current Bill'}
+                </h2>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <EntryDateTrigger
+                  dateKey={billDateKey}
+                  open={desktopDateOpen}
+                  lang={lang}
+                  onToggle={() => setDesktopDateOpen((v) => !v)}
+                  onResetToday={() => {
+                    setBillDateKey(getTodayDateKey());
+                    setDesktopDateOpen(false);
+                  }}
+                />
+                {activeBillLines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearCart}
+                    className="text-xs font-medium text-rose-700 hover:underline flex items-center gap-1 pl-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{t.clear}</span>
+                  </button>
+                )}
+              </div>
             </div>
-            {activeBillLines.length > 0 && (
-              <button
-                type="button"
-                onClick={handleClearCart}
-                className="text-xs font-medium text-rose-700 hover:underline flex items-center gap-1"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{t.clear}</span>
-              </button>
-            )}
+            <EntryDatePanel
+              open={desktopDateOpen}
+              dateKey={billDateKey}
+              lang={lang}
+              onChange={(nextKey) => {
+                setBillDateKey(nextKey);
+                setDesktopDateOpen(false);
+              }}
+              onClose={() => setDesktopDateOpen(false)}
+            />
           </div>
 
           {activeBillLines.length === 0 ? (
@@ -649,7 +685,10 @@ export function BillingView({
                   onClick={handleSave}
                   className="flex-1 min-h-[50px] rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white font-semibold text-sm active:scale-[0.99] transition-all flex items-center justify-center gap-1.5"
                 >
-                  <span>{t.saveBill}</span>
+                  <span>
+                    {t.saveBill}
+                    {isBillBackdated ? ` (${formatEntryDateChip(billDateKey, lang)})` : ''}
+                  </span>
                   <span className="font-mono tabular-nums">· {formatInr(totalAmount)}</span>
                 </button>
               </div>
@@ -673,6 +712,18 @@ export function BillingView({
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                <EntryDateTrigger
+                  dateKey={billDateKey}
+                  open={mobileDateOpen}
+                  lang={lang}
+                  variant="dark"
+                  compactIconWhenToday
+                  onToggle={() => setMobileDateOpen((v) => !v)}
+                  onResetToday={() => {
+                    setBillDateKey(getTodayDateKey());
+                    setMobileDateOpen(false);
+                  }}
+                />
                 <button
                   type="button"
                   onClick={() => setPaymentMode(paymentMode === 'cash' ? 'upi' : 'cash')}
@@ -696,6 +747,18 @@ export function BillingView({
               </div>
             </div>
 
+            <EntryDatePanel
+              open={mobileDateOpen}
+              dateKey={billDateKey}
+              lang={lang}
+              variant="dark"
+              onChange={(nextKey) => {
+                setBillDateKey(nextKey);
+                setMobileDateOpen(false);
+              }}
+              onClose={() => setMobileDateOpen(false)}
+            />
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -708,10 +771,13 @@ export function BillingView({
               <button
                 type="button"
                 onClick={handleSave}
-                className="flex-1 min-h-[46px] rounded-xl bg-[#0D6E52] hover:bg-[#0f7e5e] text-white font-semibold text-sm flex items-center justify-between px-4 active:scale-[0.98] transition-transform"
+                className="flex-1 min-h-[46px] rounded-xl bg-[#0D6E52] hover:bg-[#0f7e5e] text-white font-semibold text-sm flex items-center justify-between px-4 active:scale-[0.98] transition-transform gap-2"
               >
-                <span>{t.saveBill}</span>
-                <span className="text-base font-bold font-mono tabular-nums">
+                <span className="truncate">
+                  {t.saveBill}
+                  {isBillBackdated ? ` · ${formatEntryDateChip(billDateKey, lang)}` : ''}
+                </span>
+                <span className="text-base font-bold font-mono tabular-nums shrink-0">
                   {formatInr(totalAmount)}
                 </span>
               </button>
@@ -733,9 +799,11 @@ export function BillingView({
         open={customModalOpen}
         lang={lang}
         paymentMode={paymentMode}
+        dateKey={billDateKey}
         hasExistingCartItems={activeBillLines.length > 0}
-        onAdd={(nameTa, nameEn, amount, chosenMode) => {
+        onAdd={(nameTa, nameEn, amount, chosenMode, chosenDateKey) => {
           setPaymentMode(chosenMode);
+          setBillDateKey(chosenDateKey);
           setCustomLines((prev) => [
             ...prev,
             {
@@ -747,7 +815,7 @@ export function BillingView({
             },
           ]);
         }}
-        onQuickSave={(nameTa, nameEn, amount, chosenMode) => {
+        onQuickSave={(nameTa, nameEn, amount, chosenMode, chosenDateKey) => {
           setPaymentMode(chosenMode);
           onSaveBill(
             [
@@ -759,8 +827,10 @@ export function BillingView({
                 qty: 1,
               },
             ],
-            chosenMode
+            chosenMode,
+            resolveEntryTimestamp(chosenDateKey)
           );
+          setBillDateKey(getTodayDateKey());
         }}
         onClose={() => setCustomModalOpen(false)}
       />
@@ -795,8 +865,10 @@ export function BillingView({
         shopName={shopName}
         items={activeBillLines}
         paymentMode={paymentMode}
+        billDateKey={billDateKey}
         lang={lang}
         onChangePaymentMode={setPaymentMode}
+        onChangeBillDateKey={setBillDateKey}
         onAdjustItemQty={(itemId, delta) => {
           const isCustom = customLines.some((c) => c.tempId === itemId);
           if (isCustom) {

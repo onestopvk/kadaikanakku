@@ -309,9 +309,18 @@ export function useShopStore({
 
   // Add a bill income entry
   const saveBill = useCallback(
-    (items: BillLineItem[], paymentMode: PaymentMode, note = ''): LedgerEntry => {
+    (
+      items: BillLineItem[],
+      paymentMode: PaymentMode,
+      note = '',
+      timestamp?: number
+    ): LedgerEntry => {
       const total = items.reduce((sum, li) => sum + li.unitPrice * li.qty, 0);
       const now = Date.now();
+      const entryTs =
+        typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
+          ? Math.min(timestamp, now)
+          : now;
       const entry: LedgerEntry = {
         id: makeId('bill'),
         type: 'income',
@@ -323,10 +332,10 @@ export function useShopStore({
         categoryNameEn: 'Bill Sale',
         items,
         note: note.trim(),
-        timestamp: now,
+        timestamp: entryTs,
         updatedAt: now,
       };
-      setEntries((prev) => [entry, ...prev]);
+      setEntries((prev) => [entry, ...prev].sort((a, b) => b.timestamp - a.timestamp));
       markDirty(`tx:${entry.id}`);
       void pushEntryQuietly(entry);
       return entry;
@@ -344,8 +353,15 @@ export function useShopStore({
       categoryNameTa: string;
       categoryNameEn: string;
       note?: string;
+      timestamp?: number;
     }): LedgerEntry => {
       const now = Date.now();
+      const entryTs =
+        typeof params.timestamp === 'number' &&
+        Number.isFinite(params.timestamp) &&
+        params.timestamp > 0
+          ? Math.min(params.timestamp, now)
+          : now;
       const entry: LedgerEntry = {
         id: makeId(params.type === 'income' ? 'inc' : 'exp'),
         type: params.type,
@@ -356,10 +372,10 @@ export function useShopStore({
         categoryNameTa: params.categoryNameTa,
         categoryNameEn: params.categoryNameEn,
         note: (params.note || '').trim(),
-        timestamp: now,
+        timestamp: entryTs,
         updatedAt: now,
       };
-      setEntries((prev) => [entry, ...prev]);
+      setEntries((prev) => [entry, ...prev].sort((a, b) => b.timestamp - a.timestamp));
       markDirty(`tx:${entry.id}`);
       void pushEntryQuietly(entry);
       return entry;

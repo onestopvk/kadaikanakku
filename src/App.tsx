@@ -29,9 +29,10 @@ import type {
 } from './types/shop';
 import { getText, formatInr } from './data/i18n';
 import {
-  API_BASE,
   ApiError,
   apiRequest,
+  getApiBase,
+  isAndroidNativeApp,
   isNativeCapacitorApp,
   subscribeUpstashErrors,
   uiLog,
@@ -40,9 +41,11 @@ import { useAuth } from './hooks/useAuth';
 import { usePresetsCatalog } from './hooks/usePresetsCatalog';
 import { useShopStore } from './hooks/useShopStore';
 import { useDefaultScreen, readSavedDefaultScreen } from './hooks/useDefaultScreen';
+import { useSimpleMode, readSavedSimpleMode } from './hooks/useSimpleMode';
 import { subscribeQuickActions, type QuickAction } from './utils/quickActions';
 import { BillingView } from './components/BillingView';
 import { ExpenseView } from './components/ExpenseView';
+import { SimpleEntryView } from './components/SimpleEntryView';
 import { LedgerView } from './components/LedgerView';
 import { ShopAdminView } from './components/ShopAdminView';
 import { SuperAdminView } from './components/SuperAdminView';
@@ -56,6 +59,7 @@ import { ShopBrandIcon } from './components/ShopBrandIcon';
 import {
   clearPinForUser,
   hasPinForUser,
+  isPinOptionEnabled,
   isPinSkippedForUser,
 } from './utils/pinLock';
 import {
@@ -69,6 +73,7 @@ import {
   sanitizeMobileAppIcon,
   setNativeMobileAppIcon,
 } from './utils/nativeAppIcon';
+import { formatDateKeyShort, isTodayDateKey, toDateKey } from './utils/entryDate';
 
 interface ToastState {
   message: string;
@@ -98,6 +103,7 @@ export default function App() {
     auth.user?.id ?? null,
     auth.user?.role ?? null
   );
+  const { simpleMode, setSimpleMode } = useSimpleMode(auth.user?.id ?? null);
 
   const t = getText(store.lang);
   const [activeTab, setActiveTab] = useState<AppTab>('billing');
@@ -142,7 +148,9 @@ export default function App() {
       return;
     }
 
-    if (auth.authSource === 'password_login') {
+    if (!isPinOptionEnabled()) {
+      setPinGate('none');
+    } else if (auth.authSource === 'password_login') {
       if (!hasPinForUser(auth.user.id) && !isPinSkippedForUser(auth.user.id)) {
         setPinGate('setup');
       } else {
@@ -155,13 +163,22 @@ export default function App() {
     }
 
     const saved = readSavedDefaultScreen(auth.user.id, auth.user.role);
+    const savedSimple = readSavedSimpleMode(auth.user.id);
     if (auth.user.role === 'super_admin') {
       setActiveTab('super_admin');
       setSuperAdminSection(saved as SuperAdminSection);
     } else {
-      setActiveTab(saved as AppTab);
+      const nextTab = savedSimple && saved === 'billing' ? 'expense' : (saved as AppTab);
+      setActiveTab(nextTab);
     }
   }, [auth.user, auth.authSource]);
+
+  // If Simple Mode is enabled while on Billing tab, redirect straight to Simple Entry
+  useEffect(() => {
+    if (simpleMode && !isSuperAdmin && activeTab === 'billing') {
+      setActiveTab('expense');
+    }
+  }, [simpleMode, isSuperAdmin, activeTab]);
 
   // Apply pending widget quick action once a shop user session is active
   useEffect(() => {
@@ -169,7 +186,12 @@ export default function App() {
       return;
     }
     if (pendingQuickAction === 'bill') {
-      setActiveTab('billing');
+      if (simpleMode) {
+        setActiveTab('expense');
+        setExpenseQuickTrigger({ mode: 'income', seq: Date.now() });
+      } else {
+        setActiveTab('billing');
+      }
     } else if (pendingQuickAction === 'income') {
       setActiveTab('expense');
       setExpenseQuickTrigger({ mode: 'income', seq: Date.now() });
@@ -178,7 +200,7 @@ export default function App() {
       setExpenseQuickTrigger({ mode: 'expense', seq: Date.now() });
     }
     setPendingQuickAction(null);
-  }, [pendingQuickAction, auth.isLoggedIn, auth.user]);
+  }, [pendingQuickAction, auth.isLoggedIn, auth.user, simpleMode]);
 
   const showToast = useCallback(
     (message: string, undoEntryId?: string, variant: 'default' | 'error' = 'default') => {
@@ -200,8 +222,8 @@ export default function App() {
   const checkDbHealth = useCallback(async () => {
     setDbChecking(true);
     try {
-      if (isNativeCapacitorApp() && !API_BASE) {
-        uiLog('error', 'startup', 'Capacitor native build is missing VITE_API_URL');
+      if (isAndroidNativeApp() && !getApiBase()) {
+        uiLog('error', 'startup', 'Android native build is missing VITE_API_URL');
         setDbHealth({
           status: 'server_unreachable',
           detail: 'VITE_API_URL was empty when building this Android app. Set VITE_API_URL in .env and re-run npm run cap:sync.',
@@ -298,9 +320,13 @@ export default function App() {
   }, [auth.isLoggedIn, isSuperAdmin, store.profile.mobileAppIcon]);
 
   const handleSaveBill = useCallback(
-    (items: BillLineItem[], paymentMode: 'cash' | 'upi') => {
-      const saved = store.saveBill(items, paymentMode);
-      showToast(`${t.billSavedToast} · ${formatInr(saved.amount)}`, saved.id);
+    (items: BillLineItem[], paymentMode: 'cash' | 'upi', timestamp?: number) => {
+      const saved = store.saveBill(items, paymentMode, '', timestamp);
+      const savedDateKey = toDateKey(saved.timestamp);
+      const dateSuffix = !isTodayDateKey(savedDateKey)
+        ? ` (${formatDateKeyShort(savedDateKey, store.lang)})`
+        : '';
+      showToast(`${t.billSavedToast}${dateSuffix} · ${formatInr(saved.amount)}`, saved.id);
     },
     [store, t.billSavedToast, showToast]
   );
@@ -309,7 +335,11 @@ export default function App() {
     (params: Parameters<typeof store.addLedgerEntry>[0]) => {
       const saved = store.addLedgerEntry(params);
       const label = params.type === 'expense' ? t.expenseSavedToast : t.incomeSavedToast;
-      showToast(`${label} · ${formatInr(saved.amount)}`, saved.id);
+      const savedDateKey = toDateKey(saved.timestamp);
+      const dateSuffix = !isTodayDateKey(savedDateKey)
+        ? ` (${formatDateKeyShort(savedDateKey, store.lang)})`
+        : '';
+      showToast(`${label}${dateSuffix} · ${formatInr(saved.amount)}`, saved.id);
     },
     [store, t.expenseSavedToast, t.incomeSavedToast, showToast]
   );
@@ -342,21 +372,22 @@ export default function App() {
   const shopNavItems = useMemo<
     Array<{ id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }>
   >(() => {
+    const entryLabel = simpleMode ? t.navSimpleEntry : t.navExpense;
+    const base = simpleMode
+      ? [
+          { id: 'expense' as AppTab, label: entryLabel, icon: Wallet },
+          { id: 'ledger' as AppTab, label: t.navLedger, icon: BookOpen },
+        ]
+      : [
+          { id: 'billing' as AppTab, label: t.navBill, icon: Receipt },
+          { id: 'expense' as AppTab, label: entryLabel, icon: Wallet },
+          { id: 'ledger' as AppTab, label: t.navLedger, icon: BookOpen },
+        ];
     if (role === 'shop_admin') {
-      return [
-        { id: 'billing', label: t.navBill, icon: Receipt },
-        { id: 'expense', label: t.navExpense, icon: Wallet },
-        { id: 'ledger', label: t.navLedger, icon: BookOpen },
-        { id: 'shop_admin', label: t.navShopAdmin, icon: ShieldCheck },
-      ];
+      return [...base, { id: 'shop_admin', label: t.navShopAdmin, icon: ShieldCheck }];
     }
-    return [
-      { id: 'billing', label: t.navBill, icon: Receipt },
-      { id: 'expense', label: t.navExpense, icon: Wallet },
-      { id: 'ledger', label: t.navLedger, icon: BookOpen },
-      { id: 'profile', label: t.navProfile, icon: User },
-    ];
-  }, [role, t]);
+    return [...base, { id: 'profile', label: t.navProfile, icon: User }];
+  }, [role, t, simpleMode]);
 
   const superAdminNavItems = useMemo<
     Array<{
@@ -478,8 +509,8 @@ export default function App() {
     );
   }
 
-  // Post-password PIN Setup OR Persistent Phone PIN Unlock screen
-  if (pinGate !== 'none') {
+  // Post-password PIN Setup OR Persistent Android PIN Unlock screen (Android app only)
+  if (isPinOptionEnabled() && pinGate !== 'none') {
     const activeUserId = auth.user.id;
     return (
       <PinLockScreen
@@ -526,7 +557,11 @@ export default function App() {
               if (isSuperAdmin) {
                 setSuperAdminSection(defaultScreen as SuperAdminSection);
               } else {
-                setActiveTab(defaultScreen as AppTab);
+                const target =
+                  simpleMode && defaultScreen === 'billing'
+                    ? 'expense'
+                    : (defaultScreen as AppTab);
+                setActiveTab(target);
               }
             }}
             className="min-w-0 flex-1 md:flex-initial flex items-center gap-2 text-left"
@@ -588,7 +623,7 @@ export default function App() {
               {roleLabel}
             </span>
 
-            {!isSuperAdmin && (
+            {!isSuperAdmin && activeTab !== 'billing' && (
               <button
                 type="button"
                 onClick={() => setDailyTodoOpen(true)}
@@ -651,7 +686,7 @@ export default function App() {
           />
         ) : (
           <>
-            {activeTab === 'billing' && (
+            {activeTab === 'billing' && !simpleMode && (
               <BillingView
                 lang={store.lang}
                 shopName={shopDisplayName}
@@ -684,27 +719,42 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'expense' && (
-              <ExpenseView
-                lang={store.lang}
-                expenseCategories={store.expenseCategories}
-                entries={store.entries}
-                defaultPaymentMode={store.profile.defaultPaymentMode}
-                quickEntryTrigger={expenseQuickTrigger}
-                onAddExpenseCategory={handleAddExpenseCategoryQuick}
-                onAddEntry={handleAddLedgerEntry}
-                onDeleteEntry={(id) => {
-                  store.deleteEntry(id);
-                  showToast(store.lang === 'ta' ? 'பதிவு நீக்கப்பட்டது' : 'Entry deleted');
-                }}
-              />
-            )}
+            {activeTab === 'expense' &&
+              (simpleMode ? (
+                <SimpleEntryView
+                  lang={store.lang}
+                  expenseCategories={store.expenseCategories}
+                  entries={store.entries}
+                  defaultPaymentMode={store.profile.defaultPaymentMode}
+                  quickEntryTrigger={expenseQuickTrigger}
+                  onAddExpenseCategory={handleAddExpenseCategoryQuick}
+                  onAddEntry={handleAddLedgerEntry}
+                  onDeleteEntry={(id) => {
+                    store.deleteEntry(id);
+                    showToast(store.lang === 'ta' ? 'பதிவு நீக்கப்பட்டது' : 'Entry deleted');
+                  }}
+                />
+              ) : (
+                <ExpenseView
+                  lang={store.lang}
+                  expenseCategories={store.expenseCategories}
+                  entries={store.entries}
+                  defaultPaymentMode={store.profile.defaultPaymentMode}
+                  quickEntryTrigger={expenseQuickTrigger}
+                  onAddExpenseCategory={handleAddExpenseCategoryQuick}
+                  onAddEntry={handleAddLedgerEntry}
+                  onDeleteEntry={(id) => {
+                    store.deleteEntry(id);
+                    showToast(store.lang === 'ta' ? 'பதிவு நீக்கப்பட்டது' : 'Entry deleted');
+                  }}
+                />
+              ))}
 
             {activeTab === 'ledger' && (
               <LedgerView
                 lang={store.lang}
                 entries={store.entries}
-                onRepeatBill={handleRepeatFromLedger}
+                onRepeatBill={simpleMode ? undefined : handleRepeatFromLedger}
                 onDeleteEntry={(id) => {
                   store.deleteEntry(id);
                   showToast(store.lang === 'ta' ? 'பதிவு நீக்கப்பட்டது' : 'Entry deleted');
@@ -753,6 +803,8 @@ export default function App() {
                 onOpenLocalBackup={() => setLocalBackupOpen(true)}
                 defaultScreen={defaultScreen}
                 onChangeDefaultScreen={setDefaultScreen}
+                simpleMode={simpleMode}
+                onChangeSimpleMode={setSimpleMode}
                 onNotify={(msg) => showToast(msg)}
               />
             )}
@@ -763,6 +815,8 @@ export default function App() {
                 user={auth.user}
                 defaultScreen={defaultScreen}
                 onChangeDefaultScreen={setDefaultScreen}
+                simpleMode={simpleMode}
+                onChangeSimpleMode={setSimpleMode}
                 onChangePassword={auth.changePassword}
                 onLogout={auth.logout}
                 onNotify={(msg) => showToast(msg)}
@@ -850,7 +904,11 @@ export default function App() {
             })}
           </div>
         ) : (
-          <div className="grid grid-cols-4 h-[62px] items-center">
+          <div
+            className={`grid ${
+              shopNavItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4'
+            } h-[62px] items-center`}
+          >
             {shopNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;

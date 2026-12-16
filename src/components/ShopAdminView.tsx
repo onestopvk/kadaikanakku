@@ -38,6 +38,7 @@ import { ShopStaffPanel } from './ShopStaffPanel';
 import { ContactsView } from './ContactsView';
 import { DefaultScreenCard } from './DefaultScreenCard';
 import { AppBrandingCard } from './AppBrandingCard';
+import { SimpleModeCard } from './SimpleModeCard';
 import type { DefaultScreenId } from '../hooks/useDefaultScreen';
 
 interface ShopAdminViewProps {
@@ -100,6 +101,8 @@ interface ShopAdminViewProps {
   onOpenLocalBackup: () => void;
   defaultScreen: DefaultScreenId;
   onChangeDefaultScreen: (screen: DefaultScreenId) => void;
+  simpleMode: boolean;
+  onChangeSimpleMode: (enabled: boolean) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -151,11 +154,15 @@ export function ShopAdminView({
   onOpenLocalBackup,
   defaultScreen,
   onChangeDefaultScreen,
+  simpleMode,
+  onChangeSimpleMode,
   onNotify,
 }: ShopAdminViewProps) {
   const t = getText(lang);
 
-  const [section, setSection] = useState<AdminSection>('products');
+  const [section, setSection] = useState<AdminSection>(() =>
+    simpleMode ? 'presets' : 'products'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCat, setFilterCat] = useState<string>('all');
   const [editingProduct, setEditingProduct] = useState<MenuItem | null>(null);
@@ -188,6 +195,12 @@ export function ShopAdminView({
     setShopNameTa(profile.shopNameTa);
     setShopNameEn(profile.shopNameEn);
   }, [profile.shopNameTa, profile.shopNameEn]);
+
+  React.useEffect(() => {
+    if (simpleMode && section === 'products') {
+      setSection('presets');
+    }
+  }, [simpleMode, section]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -307,13 +320,15 @@ export function ShopAdminView({
       <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl overflow-x-auto no-scrollbar">
         {(
           [
-            { id: 'products', label: lang === 'ta' ? 'பொருட்கள் & விலை' : 'Products' },
-            { id: 'expense_categories', label: lang === 'ta' ? 'செலவு வகைகள்' : 'Expense Categories' },
-            { id: 'staff', label: t.staffOtpTab },
-            { id: 'contacts', label: t.contactsTitle },
-            { id: 'presets', label: lang === 'ta' ? 'கடை & அமைப்பு' : 'Shop & Settings' },
-            { id: 'sync', label: lang === 'ta' ? 'சின்க் & பேக்கப்' : 'Sync & Backup' },
-          ] as const
+            ...(!simpleMode
+              ? [{ id: 'products' as AdminSection, label: lang === 'ta' ? 'பொருட்கள் & விலை' : 'Products' }]
+              : []),
+            { id: 'expense_categories' as AdminSection, label: lang === 'ta' ? 'செலவு வகைகள்' : 'Expense Categories' },
+            { id: 'staff' as AdminSection, label: t.staffOtpTab },
+            { id: 'contacts' as AdminSection, label: t.contactsTitle },
+            { id: 'presets' as AdminSection, label: lang === 'ta' ? 'கடை & அமைப்பு' : 'Shop & Settings' },
+            { id: 'sync' as AdminSection, label: lang === 'ta' ? 'சின்க் & பேக்கப்' : 'Sync & Backup' },
+          ]
         ).map((tab) => (
           <button
             key={tab.id}
@@ -838,6 +853,13 @@ export function ShopAdminView({
           </div>
 
           <div className="space-y-4">
+            <SimpleModeCard
+              lang={lang}
+              enabled={simpleMode}
+              onChange={onChangeSimpleMode}
+              onNotify={onNotify}
+            />
+
             <AppBrandingCard
               lang={lang}
               profile={profile}
@@ -849,6 +871,7 @@ export function ShopAdminView({
               lang={lang}
               role={user.role}
               value={defaultScreen}
+              simpleMode={simpleMode}
               onChange={onChangeDefaultScreen}
               onNotify={onNotify}
             />

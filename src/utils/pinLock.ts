@@ -1,4 +1,4 @@
-import { isNativeCapacitorApp } from './api';
+import { isAndroidNativeApp, isNativeCapacitorApp } from './api';
 
 const PIN_KEY_PREFIX = 'kadai_kanakku_pin_v1_';
 const PIN_SKIP_PREFIX = 'kadai_kanakku_pin_skip_v1_';
@@ -88,6 +88,10 @@ export function isPhoneDevice(): boolean {
   if (isNativeCapacitorApp()) return true;
   if (typeof navigator === 'undefined') return false;
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+export function isPinOptionEnabled(): boolean {
+  return isAndroidNativeApp();
 }
 
 export function isValidPin(pin: string): boolean {
