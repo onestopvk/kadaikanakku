@@ -143,7 +143,7 @@ export default defineConfig(({ command }) => {
         },
         apply: undefined,
         closeBundle(error?: Error): void {
-          if (error || command !== 'build') {
+          if (error || command !== 'build' || process.env.CAPACITOR_BUILD === '1') {
             return;
           }
           const apk = findLatestApkInResources(__dirname);

@@ -12,3 +12,6 @@ bun.lock
 .env
 .env.*
 !.env.example
+backend/resources/apk/*.apk
+*.jks
+*.keystore
