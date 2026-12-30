@@ -3540,9 +3540,16 @@ app.post('/api/superadmin/upstash/orphans/delete', async (c) => {
 interface ApkManifestInfo {
   available: boolean;
   filename?: string;
+  version?: string;
   sizeBytes?: number;
   updatedAt?: number;
   downloadUrl?: string;
+}
+
+function extractApkVersion(filename?: string): string | undefined {
+  if (!filename) return undefined;
+  const match = filename.match(/v?(\d+\.\d+(?:\.\d+)?)/i);
+  return match ? match[1] : undefined;
 }
 
 async function resolveApkFromDisk(): Promise<{
@@ -3595,6 +3602,7 @@ async function resolveApkManifest(c: AppContext): Promise<ApkManifestInfo> {
     return {
       available: true,
       filename: diskApk.filename,
+      version: extractApkVersion(diskApk.filename),
       sizeBytes: diskApk.sizeBytes,
       updatedAt: diskApk.updatedAt,
       downloadUrl: '/api/apk/download',
@@ -3612,6 +3620,7 @@ async function resolveApkManifest(c: AppContext): Promise<ApkManifestInfo> {
           return {
             available: true,
             filename: data.filename,
+            version: data.version || extractApkVersion(data.filename),
             sizeBytes: data.sizeBytes,
             updatedAt: data.updatedAt,
             downloadUrl: '/api/apk/download',

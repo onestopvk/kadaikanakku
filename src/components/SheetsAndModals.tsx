@@ -67,14 +67,14 @@ export function QuantityPickerSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200"
+        className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-4 sm:hidden" />
+        <div className="w-10 h-1 bg-slate-300/80 rounded-full mx-auto mb-4 sm:hidden" />
         <div className="flex items-start justify-between gap-4 mb-4">
           <div className="min-w-0">
             <p className="text-xs text-slate-500">{t.qtyPickerTitle}</p>
@@ -236,14 +236,14 @@ export function CustomAmountModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200"
+        className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-4 sm:hidden" />
+        <div className="w-10 h-1 bg-slate-300/80 rounded-full mx-auto mb-4 sm:hidden" />
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-slate-900">{t.customParcelTitle}</h3>
           <button
@@ -453,14 +453,14 @@ export function ProductEditorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto"
+        className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl max-h-[90vh] overflow-y-auto animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-4 sm:hidden" />
+        <div className="w-10 h-1 bg-slate-300/80 rounded-full mx-auto mb-4 sm:hidden" />
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-slate-900">
             {product ? t.editProduct : t.addProduct}
@@ -670,14 +670,14 @@ export function TransactionDetailSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[85vh] overflow-y-auto"
+        className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl max-h-[85vh] overflow-y-auto animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-4 sm:hidden" />
+        <div className="w-10 h-1 bg-slate-300/80 rounded-full mx-auto mb-4 sm:hidden" />
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
             <p className="text-xs text-slate-500">
@@ -846,14 +846,14 @@ export function BillPreviewSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[88vh] flex flex-col"
+        className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl max-h-[88vh] flex flex-col animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden shrink-0" />
+        <div className="w-10 h-1 bg-slate-300/80 rounded-full mx-auto mb-3 sm:hidden shrink-0" />
 
         {/* Preview Header with Edit Toggle */}
         <div className="flex items-start justify-between gap-2 pb-3.5 border-b border-dashed border-slate-200 shrink-0">

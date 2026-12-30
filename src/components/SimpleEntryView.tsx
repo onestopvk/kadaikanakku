@@ -201,16 +201,16 @@ export function SimpleEntryView({
       {/* LEFT: ELDER-FRIENDLY SIMPLE INCOME (CASH / UPI) & EXPENSE FORM */}
       <form
         onSubmit={handleSubmit}
-        className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-5"
+        className="lg:col-span-7 surface-card rounded-3xl p-4 sm:p-6 space-y-5"
       >
         {/* Big High-Contrast Mode Switch: Income vs Expense */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
+        <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-200/70 rounded-2xl">
           <button
             type="button"
             onClick={() => setEntryType('income')}
-            className={`min-h-[54px] rounded-xl text-base font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+            className={`min-h-[54px] rounded-xl text-base font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer ${
               entryType === 'income'
-                ? 'bg-[#0D6E52] text-white shadow-sm'
+                ? 'bg-[#0D6E52] text-white shadow-[0_4px_12px_-2px_rgba(13,110,82,0.4)]'
                 : 'text-slate-700 hover:text-slate-900'
             }`}
           >
@@ -220,9 +220,9 @@ export function SimpleEntryView({
           <button
             type="button"
             onClick={() => setEntryType('expense')}
-            className={`min-h-[54px] rounded-xl text-base font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+            className={`min-h-[54px] rounded-xl text-base font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer ${
               entryType === 'expense'
-                ? 'bg-rose-700 text-white shadow-sm'
+                ? 'bg-rose-600 text-white shadow-[0_4px_12px_-2px_rgba(220,38,38,0.4)]'
                 : 'text-slate-700 hover:text-slate-900'
             }`}
           >
@@ -231,18 +231,20 @@ export function SimpleEntryView({
           </button>
         </div>
 
-        {/* Payment Mode: Big Clear Cash / UPI Buttons */}
-        <div className="space-y-2">
+        {/* Large Hero Amount Input + Big Quick-Add Chips */}
+        <div
+          className={`rounded-2xl p-4 space-y-3 transition-colors ${
+            entryType === 'income' ? 'bg-[#E8F5F0]/75' : 'bg-rose-50/70'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-slate-700">
-              {entryType === 'income'
-                ? lang === 'ta'
-                  ? 'வரவு வகை (பணம் / யூ.பி.ஐ)'
-                  : 'Income Mode (Cash / UPI)'
-                : lang === 'ta'
-                  ? 'பணம் செலுத்தும் முறை'
-                  : 'Payment Mode'}
-            </p>
+            <label
+              className={`text-sm font-bold ${
+                entryType === 'income' ? 'text-[#0D6E52]' : 'text-rose-700'
+              }`}
+            >
+              {t.amountLabel}
+            </label>
             <EntryDateTrigger
               dateKey={entryDateKey}
               open={datePickerOpen}
@@ -254,56 +256,12 @@ export function SimpleEntryView({
               }}
             />
           </div>
-          <EntryDatePanel
-            open={datePickerOpen}
-            dateKey={entryDateKey}
-            lang={lang}
-            onChange={(nextKey) => {
-              setEntryDateKey(nextKey);
-              setDatePickerOpen(false);
-            }}
-            onClose={() => setDatePickerOpen(false)}
-          />
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setPaymentMode('cash')}
-              className={`min-h-[58px] px-4 rounded-xl border-2 text-base font-bold flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] ${
-                paymentMode === 'cash'
-                  ? entryType === 'income'
-                    ? 'bg-emerald-50 border-[#0D6E52] text-[#0D6E52]'
-                    : 'bg-rose-50 border-rose-700 text-rose-800'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Banknote className="w-5 h-5 shrink-0" />
-              <span>{t.cash}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaymentMode('upi')}
-              className={`min-h-[58px] px-4 rounded-xl border-2 text-base font-bold flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] ${
-                paymentMode === 'upi'
-                  ? entryType === 'income'
-                    ? 'bg-emerald-50 border-[#0D6E52] text-[#0D6E52]'
-                    : 'bg-rose-50 border-rose-700 text-rose-800'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Smartphone className="w-5 h-5 shrink-0" />
-              <span>{t.upi}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Large Amount Input + Big Quick-Add Chips */}
-        <div>
-          <label className="block text-sm font-semibold text-slate-700 mb-2">
-            {t.amountLabel}
-          </label>
           <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono text-slate-400">
+            <span
+              className={`absolute left-4 top-1/2 -translate-y-1/2 text-3xl font-bold font-mono ${
+                entryType === 'income' ? 'text-[#0D6E52]/50' : 'text-rose-400'
+              }`}
+            >
               ₹
             </span>
             <input
@@ -315,20 +273,75 @@ export function SimpleEntryView({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0"
-              className="w-full min-h-[64px] pl-11 pr-4 rounded-xl border-2 border-slate-200 font-mono tabular-nums text-3xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              className="w-full min-h-[68px] pl-12 pr-4 rounded-2xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)] font-mono tabular-nums text-4xl font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
             />
           </div>
-          <div className="grid grid-cols-4 gap-2 mt-2.5">
+          <div className="grid grid-cols-4 gap-2">
             {[50, 100, 500, 1000].map((val) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => addQuickAmount(val)}
-                className="min-h-[46px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-mono tabular-nums text-sm font-bold active:scale-[0.97]"
+                className="min-h-[46px] rounded-full bg-white hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.05)] text-slate-900 font-mono tabular-nums text-sm font-bold active:scale-[0.96] transition-all cursor-pointer"
               >
                 +₹{val}
               </button>
             ))}
+          </div>
+        </div>
+
+        <EntryDatePanel
+          open={datePickerOpen}
+          dateKey={entryDateKey}
+          lang={lang}
+          onChange={(nextKey) => {
+            setEntryDateKey(nextKey);
+            setDatePickerOpen(false);
+          }}
+          onClose={() => setDatePickerOpen(false)}
+        />
+
+        {/* Payment Mode: Big Clear Cash / UPI Buttons */}
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-slate-700">
+            {entryType === 'income'
+              ? lang === 'ta'
+                ? 'வரவு வகை (பணம் / யூ.பி.ஐ)'
+                : 'Income Mode (Cash / UPI)'
+              : lang === 'ta'
+                ? 'பணம் செலுத்தும் முறை'
+                : 'Payment Mode'}
+          </p>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPaymentMode('cash')}
+              className={`min-h-[58px] px-4 rounded-2xl text-base font-bold flex items-center justify-center gap-2.5 transition-all active:scale-[0.97] cursor-pointer ${
+                paymentMode === 'cash'
+                  ? entryType === 'income'
+                    ? 'bg-[#E8F5F0] text-[#0D6E52] ring-2 ring-[#0D6E52]'
+                    : 'bg-rose-50 text-rose-700 ring-2 ring-rose-600'
+                  : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
+              }`}
+            >
+              <Banknote className="w-5 h-5 shrink-0" />
+              <span>{t.cash}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentMode('upi')}
+              className={`min-h-[58px] px-4 rounded-2xl text-base font-bold flex items-center justify-center gap-2.5 transition-all active:scale-[0.97] cursor-pointer ${
+                paymentMode === 'upi'
+                  ? entryType === 'income'
+                    ? 'bg-[#E8F5F0] text-[#0D6E52] ring-2 ring-[#0D6E52]'
+                    : 'bg-rose-50 text-rose-700 ring-2 ring-rose-600'
+                  : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
+              }`}
+            >
+              <Smartphone className="w-5 h-5 shrink-0" />
+              <span>{t.upi}</span>
+            </button>
           </div>
         </div>
 
@@ -344,10 +357,10 @@ export function SimpleEntryView({
                     key={cat.id}
                     type="button"
                     onClick={() => setSelectedCatId(cat.id)}
-                    className={`min-h-[52px] px-3 py-2 rounded-xl border-2 text-left text-sm font-semibold transition-all active:scale-[0.98] flex items-center justify-between gap-2 ${
+                    className={`min-h-[52px] px-3 py-2 rounded-2xl text-left text-sm font-semibold transition-all active:scale-[0.97] flex items-center justify-between gap-2 cursor-pointer ${
                       selected
-                        ? 'bg-rose-50 border-rose-700 text-rose-900'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-rose-600 text-white shadow-[0_4px_12px_-4px_rgba(220,38,38,0.4)]'
+                        : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
                     }`}
                   >
                     <span className="line-clamp-2 leading-snug">
@@ -362,10 +375,10 @@ export function SimpleEntryView({
                 <button
                   type="button"
                   onClick={() => setAddingCatOpen((v) => !v)}
-                  className={`min-h-[52px] px-3 py-2 rounded-xl border-2 border-dashed text-sm font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                  className={`min-h-[52px] px-3 py-2 rounded-2xl border-2 border-dashed text-sm font-semibold transition-all active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer ${
                     addingCatOpen
-                      ? 'bg-rose-50/70 border-rose-500 text-rose-800'
-                      : 'bg-slate-50/70 border-slate-300 text-slate-600 hover:border-rose-400 hover:text-rose-700'
+                      ? 'bg-rose-50 border-rose-400 text-rose-700'
+                      : 'bg-white border-slate-300 text-slate-600 hover:border-rose-400 hover:text-rose-700'
                   }`}
                 >
                   {addingCatOpen ? (
@@ -373,13 +386,13 @@ export function SimpleEntryView({
                   ) : (
                     <Plus className="w-4 h-4 shrink-0" />
                   )}
-                  <span>{lang === 'ta' ? 'புதிய வகை' : 'Add Category'}</span>
+                  <span>{lang === 'ta' ? 'புதிய வகை' : 'Add'}</span>
                 </button>
               )}
             </div>
 
             {addingCatOpen && onAddExpenseCategory && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+              <div className="rounded-2xl bg-slate-50 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-slate-700">
                   {lang === 'ta' ? 'புதிய செலவு வகை சேர்' : 'Add New Expense Category'}
                 </p>
@@ -397,7 +410,7 @@ export function SimpleEntryView({
                       }
                     }}
                     placeholder={lang === 'ta' ? 'தமிழ் பெயர் (எ.கா. தண்ணீர்)' : 'Tamil name (optional)'}
-                    className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
                   />
                   <input
                     ref={lang === 'en' ? newCatInputRef : undefined}
@@ -412,7 +425,7 @@ export function SimpleEntryView({
                       }
                     }}
                     placeholder={lang === 'ta' ? 'English name (விருப்பம்)' : 'English name (e.g. Water Can)'}
-                    className="w-full min-h-[44px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
                   />
                 </div>
                 <div className="flex items-center justify-end gap-2">
@@ -423,7 +436,7 @@ export function SimpleEntryView({
                       setNewCatTa('');
                       setNewCatEn('');
                     }}
-                    className="min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-xs font-semibold text-slate-600 cursor-pointer"
                   >
                     {t.cancel}
                   </button>
@@ -431,7 +444,7 @@ export function SimpleEntryView({
                     type="button"
                     disabled={!canCreateCategory}
                     onClick={handleCreateCategory}
-                    className="min-h-[40px] px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1"
+                    className="min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
@@ -459,7 +472,7 @@ export function SimpleEntryView({
                   : 'e.g. Morning sales, counter cash'
                 : t.notePlaceholder
             }
-            className="w-full min-h-[50px] px-3.5 rounded-xl border border-slate-200 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+            className="w-full min-h-[50px] px-4 rounded-2xl bg-slate-100/80 text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
           />
         </div>
 
@@ -467,10 +480,10 @@ export function SimpleEntryView({
         <button
           type="submit"
           disabled={!canSave}
-          className={`w-full min-h-[58px] rounded-2xl text-white font-bold text-base active:scale-[0.99] transition-all disabled:opacity-40 ${
+          className={`w-full min-h-[58px] rounded-2xl text-white font-bold text-base active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer ${
             entryType === 'expense'
-              ? 'bg-rose-700 hover:bg-rose-800'
-              : 'bg-[#0D6E52] hover:bg-[#09543E]'
+              ? 'bg-rose-600 hover:bg-rose-700 shadow-[0_6px_16px_-4px_rgba(220,38,38,0.45)]'
+              : 'bg-[#0D6E52] hover:bg-[#09543E] shadow-[0_6px_16px_-4px_rgba(13,110,82,0.45)]'
           }`}
         >
           {saveButtonLabel}
@@ -482,30 +495,30 @@ export function SimpleEntryView({
       {/* RIGHT: SELECTED DATE SUMMARY + RECENT ENTRIES */}
       <div className="lg:col-span-5 space-y-4">
         {/* Compact 3-Metric Summary for Selected Date */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-white rounded-2xl border border-slate-200 p-3">
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="surface-card rounded-2xl p-3.5">
             <p className="text-[11px] font-semibold text-slate-500 truncate">{t.cash}</p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#0D6E52] mt-1">
+            <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-[#0D6E52] mt-1 leading-none">
               +{formatInr(dayTotals.cashIn)}
             </p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-3">
+          <div className="surface-card rounded-2xl p-3.5">
             <p className="text-[11px] font-semibold text-slate-500 truncate">{t.upi}</p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#0D6E52] mt-1">
+            <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-sky-600 mt-1 leading-none">
               +{formatInr(dayTotals.upiIn)}
             </p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-3">
+          <div className="surface-card rounded-2xl p-3.5">
             <p className="text-[11px] font-semibold text-slate-500 truncate">{t.expense}</p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-rose-700 mt-1">
+            <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-rose-600 mt-1 leading-none">
               -{formatInr(dayTotals.expense)}
             </p>
           </div>
         </div>
 
         {/* Entries List for Selected Date */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <div className="surface-card rounded-3xl overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-slate-100">
             <h2 className="text-base font-bold text-slate-900 truncate">
               {isBackdated
                 ? `${formatDateKeyShort(entryDateKey, lang)} · ${
@@ -520,7 +533,7 @@ export function SimpleEntryView({
                   setEntryDateKey(getTodayDateKey());
                   setDatePickerOpen(false);
                 }}
-                className="text-xs font-semibold text-[#0D6E52] hover:underline whitespace-nowrap shrink-0"
+                className="text-xs font-semibold text-[#0D6E52] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t.today}
               </button>
@@ -528,8 +541,8 @@ export function SimpleEntryView({
           </div>
 
           {dayEntries.length === 0 ? (
-            <div className="py-10 text-center">
-              <p className="text-sm font-medium text-slate-600">{t.noEntriesYet}</p>
+            <div className="py-12 px-4 text-center">
+              <p className="text-sm font-semibold text-slate-600">{t.noEntriesYet}</p>
               <p className="text-xs text-slate-500 mt-1">{t.noEntriesSub}</p>
             </div>
           ) : (
@@ -541,20 +554,20 @@ export function SimpleEntryView({
                   { hour: 'numeric', minute: '2-digit' }
                 );
                 return (
-                  <div key={entry.id} className="py-3 flex items-center justify-between gap-3">
+                  <div key={entry.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm sm:text-base font-semibold text-slate-900 truncate">
+                      <p className="text-sm sm:text-base font-semibold text-slate-900 truncate leading-snug">
                         {lang === 'ta' ? entry.categoryNameTa : entry.categoryNameEn}
                       </p>
-                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                      <p className="text-xs text-slate-500 truncate mt-0.5 leading-snug">
                         {time} · {entry.paymentMode === 'upi' ? t.upi : t.cash}
                         {entry.note ? ` · ${entry.note}` : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <span
                         className={`text-base font-bold font-mono tabular-nums ${
-                          isExp ? 'text-rose-700' : 'text-[#0D6E52]'
+                          isExp ? 'text-rose-600' : 'text-[#0D6E52]'
                         }`}
                       >
                         {isExp ? '-' : '+'}
@@ -564,7 +577,7 @@ export function SimpleEntryView({
                         type="button"
                         onClick={() => onDeleteEntry(entry.id)}
                         aria-label={t.delete}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

@@ -162,16 +162,16 @@ export function ExpenseView({
       {/* LEFT: QUICK EXPENSE / MISC INCOME FORM */}
       <form
         onSubmit={handleSubmit}
-        className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-5"
+        className="lg:col-span-7 surface-card rounded-3xl p-4 sm:p-6 space-y-5"
       >
         {/* Mode Switch */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-200/70 rounded-2xl">
           <button
             type="button"
             onClick={() => setEntryType('expense')}
-            className={`min-h-[44px] rounded-lg text-sm font-semibold transition-all ${
+            className={`min-h-[44px] rounded-xl text-sm font-semibold transition-all cursor-pointer ${
               entryType === 'expense'
-                ? 'bg-white text-rose-700 shadow-xs'
+                ? 'bg-white text-rose-600 shadow-[0_1px_3px_rgba(15,23,42,0.1)]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -180,9 +180,9 @@ export function ExpenseView({
           <button
             type="button"
             onClick={() => setEntryType('income')}
-            className={`min-h-[44px] rounded-lg text-sm font-semibold transition-all ${
+            className={`min-h-[44px] rounded-xl text-sm font-semibold transition-all cursor-pointer ${
               entryType === 'income'
-                ? 'bg-white text-[#0D6E52] shadow-xs'
+                ? 'bg-white text-[#0D6E52] shadow-[0_1px_3px_rgba(15,23,42,0.1)]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -190,10 +190,20 @@ export function ExpenseView({
           </button>
         </div>
 
-        {/* Category Tile Grid + Inline Add Category Button */}
-        <div className="space-y-2.5">
+        {/* Hero Amount + Quick Add Pills */}
+        <div
+          className={`rounded-2xl p-4 space-y-3 transition-colors ${
+            entryType === 'expense' ? 'bg-rose-50/60' : 'bg-[#E8F5F0]/70'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-600">{t.selectCategory}</p>
+            <label
+              className={`text-xs font-semibold ${
+                entryType === 'expense' ? 'text-rose-700' : 'text-[#0D6E52]'
+              }`}
+            >
+              {t.amountLabel}
+            </label>
             <EntryDateTrigger
               dateKey={entryDateKey}
               open={datePickerOpen}
@@ -205,16 +215,56 @@ export function ExpenseView({
               }}
             />
           </div>
-          <EntryDatePanel
-            open={datePickerOpen}
-            dateKey={entryDateKey}
-            lang={lang}
-            onChange={(nextKey) => {
-              setEntryDateKey(nextKey);
-              setDatePickerOpen(false);
-            }}
-            onClose={() => setDatePickerOpen(false)}
-          />
+          <div className="relative">
+            <span
+              className={`absolute left-3.5 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono ${
+                entryType === 'expense' ? 'text-rose-400' : 'text-[#0D6E52]/50'
+              }`}
+            >
+              ₹
+            </span>
+            <input
+              ref={amountInputRef}
+              type="number"
+              inputMode="decimal"
+              min={1}
+              max={10000000}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0"
+              className="w-full min-h-[60px] pl-10 pr-4 rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)] font-mono tabular-nums text-3xl font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
+            />
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {[50, 100, 500, 1000].map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => addQuickAmount(val)}
+                className="min-h-[38px] rounded-full bg-white hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.05)] text-slate-800 font-mono tabular-nums text-xs sm:text-sm font-semibold active:scale-[0.96] transition-all cursor-pointer"
+              >
+                +₹{val}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <EntryDatePanel
+          open={datePickerOpen}
+          dateKey={entryDateKey}
+          lang={lang}
+          onChange={(nextKey) => {
+            setEntryDateKey(nextKey);
+            setDatePickerOpen(false);
+          }}
+          onClose={() => setDatePickerOpen(false)}
+        />
+
+        {/* Category Tile Grid + Inline Add Category Button */}
+        <div className="space-y-2.5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500 px-0.5">
+            {t.selectCategory}
+          </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {activeCategories.map((cat) => {
               const selected = selectedCatId === cat.id;
@@ -223,12 +273,12 @@ export function ExpenseView({
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCatId(cat.id)}
-                  className={`min-h-[48px] px-3 py-2 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all active:scale-[0.98] flex items-center justify-between gap-2 ${
+                  className={`min-h-[48px] px-3 py-2 rounded-2xl text-left text-xs sm:text-sm transition-all active:scale-[0.97] flex items-center justify-between gap-2 cursor-pointer ${
                     selected
                       ? entryType === 'expense'
-                        ? 'bg-rose-50 border-rose-700 text-rose-900 font-semibold'
-                        : 'bg-emerald-50 border-[#0D6E52] text-emerald-950 font-semibold'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-rose-600 text-white font-semibold shadow-[0_4px_12px_-4px_rgba(220,38,38,0.4)]'
+                        : 'bg-[#0D6E52] text-white font-semibold shadow-[0_4px_12px_-4px_rgba(13,110,82,0.4)]'
+                      : 'bg-slate-100/80 text-slate-700 font-medium hover:bg-slate-200/70'
                   }`}
                 >
                   <span className="line-clamp-2 leading-snug">
@@ -243,21 +293,21 @@ export function ExpenseView({
               <button
                 type="button"
                 onClick={() => setAddingCatOpen((v) => !v)}
-                className={`min-h-[48px] px-3 py-2 rounded-xl border border-dashed text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                className={`min-h-[48px] px-3 py-2 rounded-2xl border border-dashed text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer ${
                   addingCatOpen
-                    ? 'bg-rose-50/70 border-rose-500 text-rose-800'
-                    : 'bg-slate-50/70 border-slate-300 text-slate-600 hover:border-rose-400 hover:text-rose-700 hover:bg-rose-50/40'
+                    ? 'bg-rose-50 border-rose-400 text-rose-700'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-rose-400 hover:text-rose-700'
                 }`}
               >
                 {addingCatOpen ? <X className="w-4 h-4 shrink-0" /> : <Plus className="w-4 h-4 shrink-0" />}
-                <span>{lang === 'ta' ? 'புதிய வகை' : 'Add Category'}</span>
+                <span>{lang === 'ta' ? 'புதிய வகை' : 'Add'}</span>
               </button>
             )}
           </div>
 
           {/* Lightweight Inline Add Expense Category Form */}
           {entryType === 'expense' && addingCatOpen && onAddExpenseCategory && (
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+            <div className="rounded-2xl bg-slate-50 p-3.5 space-y-2.5">
               <p className="text-xs font-semibold text-slate-700">
                 {lang === 'ta' ? 'புதிய செலவு வகை சேர்' : 'Add New Expense Category'}
               </p>
@@ -275,7 +325,7 @@ export function ExpenseView({
                     }
                   }}
                   placeholder={lang === 'ta' ? 'தமிழ் பெயர் (எ.கா. தண்ணீர்)' : 'Tamil name (optional)'}
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
                 />
                 <input
                   ref={lang === 'en' ? newCatInputRef : undefined}
@@ -290,7 +340,7 @@ export function ExpenseView({
                     }
                   }}
                   placeholder={lang === 'ta' ? 'English name (விருப்பம்)' : 'English name (e.g. Water Can)'}
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
                 />
               </div>
               <div className="flex items-center justify-end gap-2">
@@ -301,7 +351,7 @@ export function ExpenseView({
                     setNewCatTa('');
                     setNewCatEn('');
                   }}
-                  className="min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
                   {t.cancel}
                 </button>
@@ -309,7 +359,7 @@ export function ExpenseView({
                   type="button"
                   disabled={!canCreateCategory}
                   onClick={handleCreateCategory}
-                  className="min-h-[38px] px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1"
+                  className="min-h-[38px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
@@ -319,54 +369,19 @@ export function ExpenseView({
           )}
         </div>
 
-        {/* Amount + Quick Add Chips */}
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1.5">
-            {t.amountLabel}
-          </label>
-          <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold font-mono text-slate-400">
-              ₹
-            </span>
-            <input
-              ref={amountInputRef}
-              type="number"
-              inputMode="decimal"
-              min={1}
-              max={10000000}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0"
-              className="w-full min-h-[56px] pl-10 pr-4 rounded-xl border border-slate-200 font-mono tabular-nums text-2xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
-            />
-          </div>
-          <div className="grid grid-cols-4 gap-2 mt-2">
-            {[50, 100, 500, 1000].map((val) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => addQuickAmount(val)}
-                className="min-h-[42px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 font-mono tabular-nums text-xs sm:text-sm font-semibold active:scale-[0.98]"
-              >
-                +₹{val}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Payment Mode + Note */}
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <p className="text-xs font-medium text-slate-600 mb-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500 mb-1.5 px-0.5">
               {lang === 'ta' ? 'பணம் செலுத்தும் முறை' : 'Payment Mode'}
             </p>
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-200/70 rounded-2xl">
               <button
                 type="button"
                 onClick={() => setPaymentMode('cash')}
-                className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                className={`min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   paymentMode === 'cash'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                     : 'text-slate-600'
                 }`}
               >
@@ -376,9 +391,9 @@ export function ExpenseView({
               <button
                 type="button"
                 onClick={() => setPaymentMode('upi')}
-                className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                className={`min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   paymentMode === 'upi'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-sky-700 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                     : 'text-slate-600'
                 }`}
               >
@@ -389,7 +404,7 @@ export function ExpenseView({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+            <label className="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500 mb-1.5 px-0.5">
               {t.noteLabel}
             </label>
             <input
@@ -398,7 +413,7 @@ export function ExpenseView({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t.notePlaceholder}
-              className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              className="w-full min-h-[50px] px-3.5 rounded-2xl bg-slate-100/80 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
             />
           </div>
         </div>
@@ -406,10 +421,10 @@ export function ExpenseView({
         <button
           type="submit"
           disabled={!canSave}
-          className={`w-full min-h-[52px] rounded-xl text-white font-semibold text-sm active:scale-[0.99] transition-all disabled:opacity-40 ${
+          className={`w-full min-h-[52px] rounded-2xl text-white font-bold text-[15px] active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer ${
             entryType === 'expense'
-              ? 'bg-rose-700 hover:bg-rose-800'
-              : 'bg-[#0D6E52] hover:bg-[#09543E]'
+              ? 'bg-rose-600 hover:bg-rose-700 shadow-[0_4px_14px_-2px_rgba(220,38,38,0.38)]'
+              : 'bg-[#0D6E52] hover:bg-[#09543E] shadow-[0_4px_14px_-2px_rgba(13,110,82,0.38)]'
           }`}
         >
           {entryType === 'expense' ? t.saveExpense : t.saveIncome}
@@ -419,9 +434,9 @@ export function ExpenseView({
       </form>
 
       {/* RIGHT: SELECTED DATE'S RECENT EXPENSE / MISC ENTRIES */}
-      <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <h2 className="text-base font-semibold text-slate-900 truncate">
+      <div className="lg:col-span-5 surface-card rounded-3xl overflow-hidden">
+        <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-slate-100">
+          <h2 className="text-[15px] font-bold text-slate-900 truncate">
             {isBackdated
               ? `${formatDateKeyShort(entryDateKey, lang)} · ${
                   lang === 'ta' ? 'பதிவுகள்' : 'Entries'
@@ -435,7 +450,7 @@ export function ExpenseView({
                 setEntryDateKey(getTodayDateKey());
                 setDatePickerOpen(false);
               }}
-              className="text-xs font-semibold text-[#0D6E52] hover:underline whitespace-nowrap shrink-0"
+              className="text-xs font-semibold text-[#0D6E52] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t.today}
             </button>
@@ -443,8 +458,8 @@ export function ExpenseView({
         </div>
 
         {recentNonBillEntries.length === 0 ? (
-          <div className="py-10 text-center">
-            <p className="text-sm font-medium text-slate-600">{t.noEntriesYet}</p>
+          <div className="py-12 px-4 text-center">
+            <p className="text-sm font-semibold text-slate-600">{t.noEntriesYet}</p>
             <p className="text-xs text-slate-500 mt-1">{t.noEntriesSub}</p>
           </div>
         ) : (
@@ -456,20 +471,20 @@ export function ExpenseView({
                 { hour: 'numeric', minute: '2-digit' }
               );
               return (
-                <div key={entry.id} className="py-3 flex items-center justify-between gap-3">
+                <div key={entry.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
+                    <p className="text-sm font-semibold text-slate-900 truncate leading-snug">
                       {lang === 'ta' ? entry.categoryNameTa : entry.categoryNameEn}
                     </p>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                    <p className="text-xs text-slate-500 truncate mt-0.5 leading-snug">
                       {time} · {entry.paymentMode === 'upi' ? t.upi : t.cash}
                       {entry.note ? ` · ${entry.note}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span
                       className={`text-sm font-bold font-mono tabular-nums ${
-                        isExp ? 'text-rose-700' : 'text-[#0D6E52]'
+                        isExp ? 'text-rose-600' : 'text-[#0D6E52]'
                       }`}
                     >
                       {isExp ? '-' : '+'}
@@ -479,7 +494,7 @@ export function ExpenseView({
                       type="button"
                       onClick={() => onDeleteEntry(entry.id)}
                       aria-label={t.delete}
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

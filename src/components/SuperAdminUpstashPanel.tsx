@@ -294,7 +294,7 @@ export function SuperAdminUpstashPanel({
   return (
     <div className="space-y-4">
       {/* Index Overview & Namespace Selector */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+      <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
@@ -577,7 +577,7 @@ export function SuperAdminUpstashPanel({
       )}
 
       {/* Logical Tables & Record Counts */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="surface-card rounded-3xl overflow-hidden">
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Table2 className="w-4 h-4 text-[#0D6E52]" />
@@ -666,7 +666,7 @@ export function SuperAdminUpstashPanel({
 
       {/* Per-Shop Storage Breakdown */}
       {metrics && metrics.shopsBreakdown.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="surface-card rounded-3xl overflow-hidden">
           <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Store className="w-4 h-4 text-[#0D6E52]" />
@@ -780,7 +780,7 @@ export function SuperAdminUpstashPanel({
 
       {/* ON-DEMAND RECORD INSPECTOR */}
       {inspectorOpen && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="surface-card rounded-3xl overflow-hidden">
           <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
             <div className="min-w-0">
               <h4 className="text-sm font-bold text-slate-900 truncate">

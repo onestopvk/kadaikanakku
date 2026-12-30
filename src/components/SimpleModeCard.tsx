@@ -28,10 +28,10 @@ export function SimpleModeCard({
 
   return (
     <div
-      className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
+      className={`rounded-3xl p-4 sm:p-5 transition-all ${
         enabled
-          ? 'bg-emerald-50/60 border-[#0D6E52]/40'
-          : 'bg-white border-slate-200'
+          ? 'bg-[#E8F5F0]/80 ring-1 ring-[#0D6E52]/30 shadow-[0_1px_3px_rgba(13,110,82,0.08)]'
+          : 'surface-card'
       }`}
     >
       <div className="flex items-start justify-between gap-4">

@@ -16,9 +16,29 @@ const DEV_WORKER_ENV_KEYS = [
   'ALLOWED_ORIGINS',
 ] as const;
 
+function extractVersionFromApkFilename(filename: string): string | undefined {
+  const match = filename.match(/v?(\d+\.\d+(?:\.\d+)?)/i);
+  return match ? match[1] : undefined;
+}
+
+function readPackageVersion(rootDir: string): string | undefined {
+  try {
+    const pkgPath = path.resolve(rootDir, 'package.json');
+    if (!fs.existsSync(pkgPath)) return undefined;
+    const raw = fs.readFileSync(pkgPath, 'utf-8');
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    return typeof parsed.version === 'string' && parsed.version.trim()
+      ? parsed.version.trim()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function findLatestApkInResources(rootDir: string): {
   filePath: string;
   filename: string;
+  version?: string;
   sizeBytes: number;
   updatedAt: number;
 } | null {
@@ -34,6 +54,7 @@ function findLatestApkInResources(rootDir: string): {
   let latest: {
     filePath: string;
     filename: string;
+    version?: string;
     sizeBytes: number;
     updatedAt: number;
   } | null = null;
@@ -48,6 +69,7 @@ function findLatestApkInResources(rootDir: string): {
         latest = {
           filePath: fullPath,
           filename: entry.name,
+          version: extractVersionFromApkFilename(entry.name) || readPackageVersion(rootDir),
           sizeBytes: stat.size,
           updatedAt: Math.round(stat.mtimeMs),
         };
@@ -99,6 +121,7 @@ export default defineConfig(({ command }) => {
                     ? {
                         available: true,
                         filename: apk.filename,
+                        version: apk.version,
                         sizeBytes: apk.sizeBytes,
                         updatedAt: apk.updatedAt,
                         downloadUrl: '/api/apk/download',
@@ -169,6 +192,7 @@ export default defineConfig(({ command }) => {
                 JSON.stringify({
                   available: true,
                   filename: apk.filename,
+                  version: apk.version,
                   sizeBytes: apk.sizeBytes,
                   updatedAt: apk.updatedAt,
                   downloadUrl: `/apk/${encodeURIComponent(apk.filename)}`,

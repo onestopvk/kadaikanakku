@@ -362,41 +362,35 @@ export function PersonalExpenseView({
 
   return (
     <div className="space-y-5">
-      {/* HEADER + CLEAR ISOLATION NOTICE */}
-      <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
-            {t.personalTitle}
-          </h1>
-          <p className="text-xs text-slate-600 flex items-center gap-1.5 mt-0.5">
-            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span>{t.personalIsolationNotice}</span>
-          </p>
-        </div>
-
-        {/* Summary KPI Strip */}
-        <div className="grid grid-cols-3 gap-3 sm:gap-5 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
-          <div>
-            <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
-              {t.personalTodayTotal}
-            </p>
-            <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900">
-              {formatInr(summaryStats.todayTotal)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+      {/* Hero Personal Spend Summary Card */}
+      <div className="rounded-3xl p-5 sm:p-6 text-white bg-gradient-to-br from-amber-600 via-amber-700 to-orange-800 shadow-[0_12px_28px_-10px_rgba(180,83,9,0.42)]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-white/80 tracking-wide uppercase">
               {t.personalMonthTotal}
             </p>
-            <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-700">
+            <p className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight mt-1 leading-none">
               {formatInr(summaryStats.monthTotal)}
             </p>
           </div>
-          <div>
-            <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
-              {t.personalAllTotal}
+          <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-semibold whitespace-nowrap">
+            <Lock className="w-3 h-3" />
+            <span>{lang === 'ta' ? 'தனிப்பட்ட' : 'Private'}</span>
+          </span>
+        </div>
+
+        <p className="text-xs text-white/80 mt-2 leading-snug">{t.personalIsolationNotice}</p>
+
+        <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-white/15">
+          <div className="rounded-2xl bg-white/12 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-white/80">{t.personalTodayTotal}</p>
+            <p className="text-lg font-bold font-mono tabular-nums mt-0.5 leading-none">
+              {formatInr(summaryStats.todayTotal)}
             </p>
-            <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-700">
+          </div>
+          <div className="rounded-2xl bg-white/12 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-white/80">{t.personalAllTotal}</p>
+            <p className="text-lg font-bold font-mono tabular-nums mt-0.5 leading-none">
               {formatInr(summaryStats.allTotal)}
             </p>
           </div>
@@ -409,30 +403,30 @@ export function PersonalExpenseView({
         <form
           ref={formRef}
           onSubmit={handleSubmit}
-          className={`lg:col-span-6 bg-white rounded-2xl border p-4 sm:p-5 space-y-5 ${
-            editingId ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-slate-200'
+          className={`lg:col-span-6 surface-card rounded-3xl p-4 sm:p-6 space-y-5 ${
+            editingId ? 'ring-2 ring-amber-500' : ''
           }`}
         >
           {editingId && (
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-amber-200">
-              <span className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-amber-100">
+              <span className="text-xs font-bold text-amber-700 flex items-center gap-1.5">
                 <Pencil className="w-3.5 h-3.5" />
                 <span>{t.personalEditingNotice}</span>
               </span>
               <button
                 type="button"
                 onClick={resetForm}
-                className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                className="min-h-[34px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
               >
                 {t.personalCancelEdit}
               </button>
             </div>
           )}
 
-          {/* Category Tile Grid + Date Trigger + Add Category */}
-          <div className="space-y-2.5">
+          {/* Hero Amount Input + Quick Chips */}
+          <div className="rounded-2xl bg-amber-50/70 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-slate-600">{t.selectCategory}</p>
+              <label className="text-xs font-semibold text-amber-800">{t.amountLabel}</label>
               <EntryDateTrigger
                 dateKey={entryDateKey}
                 open={datePickerOpen}
@@ -444,17 +438,53 @@ export function PersonalExpenseView({
                 }}
               />
             </div>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono text-amber-500/70">
+                ₹
+              </span>
+              <input
+                ref={amountInputRef}
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={10000000}
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0"
+                className="w-full min-h-[60px] pl-10 pr-4 rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)] font-mono tabular-nums text-3xl font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {[50, 100, 500, 1000].map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => addQuickAmount(val)}
+                  className="min-h-[38px] rounded-full bg-white hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.05)] text-slate-800 font-mono tabular-nums text-xs sm:text-sm font-semibold active:scale-[0.96] transition-all cursor-pointer"
+                >
+                  +₹{val}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            <EntryDatePanel
-              open={datePickerOpen}
-              dateKey={entryDateKey}
-              lang={lang}
-              onChange={(nextKey) => {
-                setEntryDateKey(nextKey);
-                setDatePickerOpen(false);
-              }}
-              onClose={() => setDatePickerOpen(false)}
-            />
+          <EntryDatePanel
+            open={datePickerOpen}
+            dateKey={entryDateKey}
+            lang={lang}
+            onChange={(nextKey) => {
+              setEntryDateKey(nextKey);
+              setDatePickerOpen(false);
+            }}
+            onClose={() => setDatePickerOpen(false)}
+          />
+
+          {/* Category Tile Grid + Add Category */}
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500 px-0.5">
+              {t.selectCategory}
+            </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {categories.map((cat) => {
@@ -465,16 +495,16 @@ export function PersonalExpenseView({
                     <button
                       type="button"
                       onClick={() => setSelectedCatId(cat.id)}
-                      className={`w-full min-h-[48px] px-3 py-2 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all active:scale-[0.98] flex items-center justify-between gap-2 ${
+                      className={`w-full min-h-[48px] px-3 py-2 rounded-2xl text-left text-xs sm:text-sm transition-all active:scale-[0.97] flex items-center justify-between gap-2 cursor-pointer ${
                         selected
-                          ? 'bg-amber-50 border-amber-600 text-amber-950 font-semibold'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          ? 'bg-amber-600 text-white font-semibold shadow-[0_4px_12px_-4px_rgba(217,119,6,0.4)]'
+                          : 'bg-slate-100/80 text-slate-700 font-medium hover:bg-slate-200/70'
                       } ${isCustom && categories.length > 1 ? 'pr-8' : ''}`}
                     >
                       <span className="line-clamp-2 leading-snug">
                         {lang === 'ta' ? cat.nameTa : cat.nameEn}
                       </span>
-                      {selected && <Check className="w-4 h-4 shrink-0 text-amber-700" />}
+                      {selected && <Check className="w-4 h-4 shrink-0" />}
                     </button>
                     {isCustom && categories.length > 1 && (
                       <button
@@ -484,7 +514,11 @@ export function PersonalExpenseView({
                           onDeleteCategory(cat.id);
                         }}
                         aria-label={`${t.delete} ${lang === 'ta' ? cat.nameTa : cat.nameEn}`}
-                        className="absolute top-1 right-1 w-6 h-6 rounded-md text-slate-400 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center"
+                        className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full flex items-center justify-center cursor-pointer ${
+                          selected
+                            ? 'text-white/80 hover:text-white hover:bg-white/20'
+                            : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                        }`}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -496,10 +530,10 @@ export function PersonalExpenseView({
               <button
                 type="button"
                 onClick={() => setAddingCatOpen((v) => !v)}
-                className={`min-h-[48px] px-3 py-2 rounded-xl border border-dashed text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                className={`min-h-[48px] px-3 py-2 rounded-2xl border border-dashed text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer ${
                   addingCatOpen
-                    ? 'bg-amber-50/70 border-amber-500 text-amber-800'
-                    : 'bg-slate-50/70 border-slate-300 text-slate-600 hover:border-amber-500 hover:text-amber-800 hover:bg-amber-50/40'
+                    ? 'bg-amber-50 border-amber-400 text-amber-700'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-amber-400 hover:text-amber-700'
                 }`}
               >
                 {addingCatOpen ? (
@@ -512,7 +546,7 @@ export function PersonalExpenseView({
             </div>
 
             {addingCatOpen && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+              <div className="rounded-2xl bg-slate-50 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-slate-700">
                   {lang === 'ta' ? 'புதிய சொந்த செலவு வகை' : 'Add Personal Category'}
                 </p>
@@ -532,7 +566,7 @@ export function PersonalExpenseView({
                     placeholder={
                       lang === 'ta' ? 'தமிழ் பெயர் (எ.கா. வாடகை)' : 'Tamil name (optional)'
                     }
-                    className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                   />
                   <input
                     ref={lang === 'en' ? newCatInputRef : undefined}
@@ -549,7 +583,7 @@ export function PersonalExpenseView({
                     placeholder={
                       lang === 'ta' ? 'English name (விருப்பம்)' : 'English name (e.g. House Rent)'
                     }
-                    className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                   />
                 </div>
                 <div className="flex items-center justify-end gap-2">
@@ -560,7 +594,7 @@ export function PersonalExpenseView({
                       setNewCatTa('');
                       setNewCatEn('');
                     }}
-                    className="min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                    className="min-h-[38px] px-3.5 rounded-xl bg-white border border-slate-900/10 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                   >
                     {t.cancel}
                   </button>
@@ -568,7 +602,7 @@ export function PersonalExpenseView({
                     type="button"
                     disabled={!canCreateCategory}
                     onClick={handleCreateCategory}
-                    className="min-h-[38px] px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1"
+                    className="min-h-[38px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
@@ -578,54 +612,20 @@ export function PersonalExpenseView({
             )}
           </div>
 
-          {/* Amount Input + Quick Chips */}
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1.5">
-              {t.amountLabel}
-            </label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold font-mono text-slate-400">
-                ₹
-              </span>
-              <input
-                ref={amountInputRef}
-                type="number"
-                inputMode="decimal"
-                min={1}
-                max={10000000}
-                step="any"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0"
-                className="w-full min-h-[56px] pl-10 pr-4 rounded-xl border border-slate-200 font-mono tabular-nums text-2xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
-              />
-            </div>
-            <div className="grid grid-cols-4 gap-2 mt-2">
-              {[50, 100, 500, 1000].map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => addQuickAmount(val)}
-                  className="min-h-[42px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 font-mono tabular-nums text-xs sm:text-sm font-semibold active:scale-[0.98]"
-                >
-                  +₹{val}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Payment Mode + Note */}
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <p className="text-xs font-medium text-slate-600 mb-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500 mb-1.5 px-0.5">
                 {lang === 'ta' ? 'பணம் செலுத்தும் முறை' : 'Payment Mode'}
               </p>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-200/70 rounded-2xl">
                 <button
                   type="button"
                   onClick={() => setPaymentMode('cash')}
-                  className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
-                    paymentMode === 'cash' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  className={`min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    paymentMode === 'cash'
+                      ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      : 'text-slate-600'
                   }`}
                 >
                   <Banknote className="w-4 h-4" />
@@ -634,8 +634,10 @@ export function PersonalExpenseView({
                 <button
                   type="button"
                   onClick={() => setPaymentMode('upi')}
-                  className={`min-h-[42px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
-                    paymentMode === 'upi' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  className={`min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    paymentMode === 'upi'
+                      ? 'bg-white text-sky-700 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      : 'text-slate-600'
                   }`}
                 >
                   <Smartphone className="w-4 h-4" />
@@ -645,7 +647,7 @@ export function PersonalExpenseView({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500 mb-1.5 px-0.5">
                 {t.noteLabel}
               </label>
               <input
@@ -654,7 +656,7 @@ export function PersonalExpenseView({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={t.personalNotePlaceholder}
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                className="w-full min-h-[50px] px-3.5 rounded-2xl bg-slate-100/80 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
             </div>
           </div>
@@ -662,7 +664,7 @@ export function PersonalExpenseView({
           <button
             type="submit"
             disabled={!canSave}
-            className="w-full min-h-[52px] rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-semibold text-sm active:scale-[0.99] transition-all disabled:opacity-40"
+            className="w-full min-h-[52px] rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[15px] shadow-[0_4px_14px_-2px_rgba(217,119,6,0.4)] active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer"
           >
             {editingId ? t.personalUpdateExpense : t.personalSaveExpense}
             {isBackdated ? ` (${formatEntryDateChip(entryDateKey, lang)})` : ''}
@@ -671,7 +673,7 @@ export function PersonalExpenseView({
         </form>
 
         {/* RIGHT: PERSONAL EXPENSE LEDGER & FILTERS */}
-        <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+        <div className="lg:col-span-6 surface-card rounded-3xl p-4 sm:p-5 space-y-4">
           {/* Period Segmented Tabs */}
           <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl">
             {(
@@ -801,7 +803,7 @@ export function PersonalExpenseView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.personalSearchPlaceholder}
-                className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                className="w-full min-h-[42px] pl-9 pr-3 rounded-xl bg-slate-100/80 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
             </div>
 
@@ -809,7 +811,7 @@ export function PersonalExpenseView({
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               aria-label={t.selectCategory}
-              className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+              className="w-full min-h-[42px] px-3 rounded-xl bg-slate-100/80 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
             >
               <option value="all">{t.personalAllFilter}</option>
               {categories.map((cat) => (

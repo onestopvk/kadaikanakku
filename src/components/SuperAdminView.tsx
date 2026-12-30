@@ -309,7 +309,7 @@ export function SuperAdminView({
   return (
     <div className="space-y-5">
       {/* Platform Overview Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+      <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
@@ -458,7 +458,7 @@ export function SuperAdminView({
             </p>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="surface-card rounded-3xl divide-y divide-slate-100 overflow-hidden">
             {visibleList.length === 0 ? (
               <div className="py-12 px-4 text-center space-y-1">
                 <p className="text-sm font-medium text-slate-600">
@@ -675,11 +675,11 @@ export function SuperAdminView({
       {/* SUPPORT EDIT MODAL (EDIT SHOP NAME / SHOP CATEGORY / USER NAME) */}
       {editingUser && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
           onClick={() => setEditingUser(null)}
         >
           <div
-            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200"
+            className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl animate-sheet-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden" />

@@ -294,7 +294,7 @@ export function SuperAdminPresetsPanel({
     return (
       <form onSubmit={handleSave} className="space-y-4">
         {/* Editor Top Bar */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="surface-card rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -333,7 +333,7 @@ export function SuperAdminPresetsPanel({
         )}
 
         {/* Section 1: Category Identity */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+        <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#0D6E52]" />
             <h4 className="text-sm font-bold text-slate-900">
@@ -439,7 +439,7 @@ export function SuperAdminPresetsPanel({
         </div>
 
         {/* Section 2: Product Categories */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+        <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2">
             <Tag className="w-4 h-4 text-[#0D6E52]" />
             <h4 className="text-sm font-bold text-slate-900">
@@ -522,7 +522,7 @@ export function SuperAdminPresetsPanel({
         </div>
 
         {/* Section 3: Preset Menu Items & Prices */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+        <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-[#0D6E52]" />
             <h4 className="text-sm font-bold text-slate-900">
@@ -662,7 +662,7 @@ export function SuperAdminPresetsPanel({
         </div>
 
         {/* Section 4: Expense Categories */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+        <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2">
             <Wallet className="w-4 h-4 text-[#0D6E52]" />
             <h4 className="text-sm font-bold text-slate-900">
@@ -766,7 +766,7 @@ export function SuperAdminPresetsPanel({
   // =========================================================================
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="surface-card rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <Layers className="w-5 h-5 text-[#0D6E52] shrink-0" />
           <div className="min-w-0">
@@ -829,7 +829,7 @@ export function SuperAdminPresetsPanel({
           return (
             <div
               key={preset.type}
-              className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3"
+              className="surface-card rounded-3xl p-4 flex flex-col justify-between gap-3"
             >
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">

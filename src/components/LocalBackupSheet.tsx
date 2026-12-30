@@ -142,11 +142,11 @@ export function LocalBackupSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[88vh] flex flex-col"
+        className="w-full sm:max-w-lg bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl max-h-[88vh] flex flex-col animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden shrink-0" />

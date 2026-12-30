@@ -70,7 +70,7 @@ export function StaffProfileView({
   return (
     <div className="max-w-lg mx-auto space-y-4">
       {/* Account Summary */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div className="surface-card rounded-3xl p-5 space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
             <User className="w-5 h-5" />
@@ -117,7 +117,7 @@ export function StaffProfileView({
       <ApkDownloadCard lang={lang} />
 
       {/* Change Password Form */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div className="surface-card rounded-3xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-[#0D6E52]" />
           <h3 className="text-base font-semibold text-slate-900">{t.changePasswordTitle}</h3>
@@ -134,7 +134,7 @@ export function StaffProfileView({
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               autoComplete="current-password"
-              className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-slate-100/80 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
             />
           </div>
 
@@ -149,7 +149,7 @@ export function StaffProfileView({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               autoComplete="new-password"
-              className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30 focus:border-[#0D6E52]"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-slate-100/80 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
             />
           </div>
 
@@ -168,7 +168,7 @@ export function StaffProfileView({
           <button
             type="submit"
             disabled={busy}
-            className="w-full min-h-[46px] rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-semibold disabled:opacity-50"
+            className="w-full min-h-[48px] rounded-2xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-sm font-bold shadow-[0_4px_14px_-2px_rgba(13,110,82,0.35)] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
           >
             {busy ? '...' : t.updatePasswordBtn}
           </button>
@@ -179,7 +179,7 @@ export function StaffProfileView({
       <button
         type="button"
         onClick={() => void onLogout()}
-        className="w-full min-h-[48px] rounded-2xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-sm font-semibold flex items-center justify-center gap-2"
+        className="w-full min-h-[50px] rounded-2xl surface-card hover:bg-rose-50 text-rose-600 text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
       >
         <LogOut className="w-4 h-4" />
         <span>{t.signOut}</span>

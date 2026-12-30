@@ -182,10 +182,10 @@ export function PinLockScreen({
   ];
 
   return (
-    <div className="min-h-screen bg-[#F7F8F9] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F2F4F7] text-slate-900 flex flex-col">
       {/* Edge-to-edge safe Header */}
-      <header className="bg-white border-b border-slate-200 pt-safe">
-        <div className="max-w-5xl mx-auto h-[54px] px-4 sm:px-6 flex items-center justify-between gap-3">
+      <header className="bg-white/90 backdrop-blur-lg border-b border-slate-900/[0.06] pt-safe">
+        <div className="max-w-5xl mx-auto h-[58px] px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 flex items-center gap-2.5">
             <ShopBrandIcon
               mobileAppIcon={mobileAppIcon}
@@ -194,7 +194,7 @@ export function PinLockScreen({
               alt={shopName || t.appName}
               size="sm"
             />
-            <span className="min-w-0 truncate text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">
+            <span className="min-w-0 truncate text-[17px] sm:text-lg font-bold tracking-tight text-slate-900 leading-snug">
               {shopName || t.appName}
             </span>
           </div>
@@ -202,7 +202,7 @@ export function PinLockScreen({
             type="button"
             onClick={onToggleLang}
             aria-label="Toggle Tamil / English"
-            className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all"
+            className="min-h-[38px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer"
           >
             <Languages className="w-3.5 h-3.5" />
             <span>{lang === 'ta' ? 'EN' : 'தமிழ்'}</span>
@@ -213,31 +213,31 @@ export function PinLockScreen({
       {topBanner}
 
       <main className="flex-1 flex items-center justify-center px-4 py-6 pb-safe">
-        <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="w-full max-w-sm surface-card rounded-3xl p-6 space-y-6">
           {/* Icon + Title */}
-          <div className="text-center space-y-1.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#0D6E52] mx-auto flex items-center justify-center">
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 rounded-2xl bg-[#E8F5F0] text-[#0D6E52] mx-auto flex items-center justify-center">
               {mode === 'setup' ? (
-                <ShieldCheck className="w-6 h-6" />
+                <ShieldCheck className="w-7 h-7" />
               ) : (
-                <Lock className="w-6 h-6" />
+                <Lock className="w-7 h-7" />
               )}
             </div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900">{heading}</h1>
+            <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{heading}</h1>
             <p className="text-xs text-slate-500 leading-relaxed">{subtitle}</p>
           </div>
 
           {/* 4-dot PIN indicator */}
-          <div className="flex items-center justify-center gap-4 py-1" aria-label="PIN digits">
+          <div className="flex items-center justify-center gap-5 py-1" aria-label="PIN digits">
             {[0, 1, 2, 3].map((idx) => {
               const filled = idx < digits.length;
               return (
                 <div
                   key={idx}
-                  className={`w-4 h-4 rounded-full border-2 transition-all ${
+                  className={`w-4 h-4 rounded-full transition-all duration-150 ${
                     filled
-                      ? 'bg-[#0D6E52] border-[#0D6E52] scale-110'
-                      : 'bg-slate-50 border-slate-300'
+                      ? 'bg-[#0D6E52] scale-115 shadow-[0_0_0_4px_rgba(13,110,82,0.16)]'
+                      : 'bg-slate-200'
                   }`}
                 />
               );
@@ -247,21 +247,21 @@ export function PinLockScreen({
           {error && (
             <p
               role="alert"
-              className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-center"
+              className="text-xs font-medium text-rose-700 bg-rose-50 rounded-2xl px-3.5 py-2.5 text-center"
             >
               {error}
             </p>
           )}
 
           {/* Tactile 3x4 Numeric Keypad */}
-          <div className="grid grid-cols-3 gap-2.5 pt-1">
+          <div className="grid grid-cols-3 gap-3 pt-1">
             {keypadRows.flat().map((d) => (
               <button
                 key={d}
                 type="button"
                 disabled={busy || lockedOut}
                 onClick={() => void handleDigit(d)}
-                className="h-14 rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-emerald-50 border border-slate-200 text-xl font-bold font-mono text-slate-900 active:scale-[0.97] transition-all disabled:opacity-40"
+                className="h-16 rounded-2xl bg-slate-100/90 hover:bg-slate-200/80 active:bg-[#E8F5F0] active:text-[#0D6E52] text-2xl font-bold font-mono text-slate-900 active:scale-[0.95] transition-all disabled:opacity-40 cursor-pointer"
               >
                 {d}
               </button>
@@ -271,7 +271,7 @@ export function PinLockScreen({
               type="button"
               disabled={busy || lockedOut || digits.length === 0}
               onClick={handleClear}
-              className="h-14 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600 active:scale-[0.97] transition-all disabled:opacity-40"
+              className="h-16 rounded-2xl bg-transparent hover:bg-slate-100 text-xs font-bold text-slate-500 active:scale-[0.95] transition-all disabled:opacity-35 cursor-pointer"
             >
               {lang === 'ta' ? 'அழி' : 'Clear'}
             </button>
@@ -280,7 +280,7 @@ export function PinLockScreen({
               type="button"
               disabled={busy || lockedOut}
               onClick={() => void handleDigit('0')}
-              className="h-14 rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-emerald-50 border border-slate-200 text-xl font-bold font-mono text-slate-900 active:scale-[0.97] transition-all disabled:opacity-40"
+              className="h-16 rounded-2xl bg-slate-100/90 hover:bg-slate-200/80 active:bg-[#E8F5F0] active:text-[#0D6E52] text-2xl font-bold font-mono text-slate-900 active:scale-[0.95] transition-all disabled:opacity-40 cursor-pointer"
             >
               0
             </button>
@@ -290,7 +290,7 @@ export function PinLockScreen({
               disabled={busy || lockedOut || digits.length === 0}
               onClick={handleBackspace}
               aria-label="Backspace"
-              className="h-14 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center active:scale-[0.97] transition-all disabled:opacity-40"
+              className="h-16 rounded-2xl bg-transparent hover:bg-slate-100 text-slate-700 flex items-center justify-center active:scale-[0.95] transition-all disabled:opacity-35 cursor-pointer"
             >
               <Delete className="w-5 h-5" />
             </button>
@@ -302,7 +302,7 @@ export function PinLockScreen({
               <button
                 type="button"
                 onClick={handleSkip}
-                className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 {lang === 'ta' ? 'இப்போது தவிர்க்கவும்' : 'Skip for now'}
               </button>
@@ -310,7 +310,7 @@ export function PinLockScreen({
               <button
                 type="button"
                 onClick={onUsePassword}
-                className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-[#0D6E52] hover:bg-emerald-50 flex items-center gap-1.5 transition-colors"
+                className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-[#0D6E52] hover:bg-[#E8F5F0] flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 {lockedOut ? <KeyRound className="w-3.5 h-3.5" /> : <LogOut className="w-3.5 h-3.5" />}
                 <span>

@@ -252,25 +252,23 @@ export function BillingView({
           activeBillLines.length > 0 ? 'pb-36 md:pb-44 lg:pb-0' : ''
         }`}
       >
-        {/* Top Action Bar: Daily Checklist (left) + Edit Prices (right) on one clean row */}
+        {/* Top Action Bar: Checklist (desktop only since mobile top bar has it) + Edit Prices */}
         {(onOpenDailyTodo || canEditProducts) && (
           <div className="flex items-center justify-between gap-2">
             {onOpenDailyTodo ? (
               <button
                 type="button"
                 onClick={onOpenDailyTodo}
-                className={`min-h-[42px] min-w-0 px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-all ${
-                  canEditProducts ? 'flex-1 sm:flex-initial' : ''
-                } ${
+                className={`hidden md:flex min-h-[40px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold items-center gap-2 active:scale-[0.98] transition-all cursor-pointer ${
                   todoAllDone && todoTotalCount > 0
-                    ? 'bg-emerald-50 border-[#0D6E52]/40 text-[#0D6E52]'
-                    : 'bg-white border-slate-200 hover:border-[#0D6E52] text-slate-900'
+                    ? 'bg-[#E8F5F0] text-[#0D6E52]'
+                    : 'surface-card hover:bg-slate-50 text-slate-800'
                 }`}
               >
                 <ListChecks className="w-4 h-4 text-[#0D6E52] shrink-0" />
                 <span className="truncate">{t.dailyTodoTitle}</span>
                 {todoTotalCount > 0 && (
-                  <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md bg-emerald-50 text-[#0D6E52] border border-[#0D6E52]/20 shrink-0">
+                  <span className="font-mono tabular-nums text-[11px] px-2 py-0.5 rounded-full bg-[#E8F5F0] text-[#0D6E52] shrink-0">
                     {todoDoneCount}/{todoTotalCount}
                   </span>
                 )}
@@ -283,10 +281,10 @@ export function BillingView({
               <button
                 type="button"
                 onClick={handleTogglePriceEdit}
-                className={`min-h-[42px] px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer ml-auto ${
                   priceEditMode
-                    ? 'bg-amber-700 text-white border-amber-700'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-amber-600 text-white shadow-[0_4px_12px_-2px_rgba(217,119,6,0.4)]'
+                    : 'surface-card text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {priceEditMode ? (
@@ -311,11 +309,11 @@ export function BillingView({
             <button
               type="button"
               onClick={() => loadBillItemsIntoCart(lastBill.items!)}
-              className="min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0D6E52] text-slate-900 text-xs font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3.5 rounded-full bg-[#E8F5F0] hover:bg-[#D7EEE5] text-[#0D6E52] text-xs font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[#0D6E52] shrink-0" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>{t.repeatLast}</span>
-              <span className="font-mono tabular-nums text-[#0D6E52]">
+              <span className="font-mono tabular-nums font-bold">
                 {formatInr(lastBill.amount)}
               </span>
             </button>
@@ -330,13 +328,13 @@ export function BillingView({
                   key={bill.id}
                   type="button"
                   onClick={() => bill.items && loadBillItemsIntoCart(bill.items)}
-                  className="min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0D6E52]/60 text-xs text-slate-700 flex items-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.98]"
+                  className="min-h-[38px] px-3.5 rounded-full surface-card hover:bg-slate-50 text-xs text-slate-700 flex items-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer"
                 >
                   <span className="truncate max-w-[150px]">
                     {summary}
                     {extra}
                   </span>
-                  <span className="font-mono tabular-nums font-semibold text-slate-900">
+                  <span className="font-mono tabular-nums font-bold text-slate-900">
                     {formatInr(bill.amount)}
                   </span>
                 </button>
@@ -347,8 +345,8 @@ export function BillingView({
 
         {/* Admin Price-Edit Mode Banner */}
         {priceEditMode && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-amber-950 font-medium">
+          <div className="rounded-2xl bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-amber-950 font-medium leading-snug">
               {lang === 'ta'
                 ? 'விலை மாற்ற அல்லது நீக்க எந்தப் பொருளையும் தட்டவும். புதிய பொருள் சேர்க்க "+" தட்டவும்.'
                 : 'Tap any product tile to fix its price or delete it. Tap "+" to add a new product.'}
@@ -356,7 +354,7 @@ export function BillingView({
             <button
               type="button"
               onClick={() => setAddingProduct(true)}
-              className="min-h-[40px] px-3.5 rounded-lg bg-amber-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:bg-amber-800"
+              className="min-h-[40px] px-3.5 rounded-xl bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:bg-amber-700 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>{t.addProduct}</span>
@@ -364,15 +362,15 @@ export function BillingView({
           </div>
         )}
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        {/* Category Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               selectedCategory === 'all'
-                ? 'bg-slate-900 text-white'
-                : 'bg-white text-slate-600 border border-slate-200 hover:text-slate-900'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'surface-card text-slate-600 hover:text-slate-900'
             }`}
           >
             {t.all}
@@ -384,10 +382,10 @@ export function BillingView({
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:text-slate-900'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'surface-card text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {lang === 'ta' ? cat.nameTa : cat.nameEn}
@@ -402,7 +400,7 @@ export function BillingView({
             <button
               type="button"
               onClick={() => setAddingProduct(true)}
-              className="min-h-[104px] p-3.5 rounded-2xl border border-dashed border-amber-400 bg-amber-50/40 hover:bg-amber-50 text-amber-800 flex flex-col items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+              className="min-h-[108px] p-3.5 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/60 hover:bg-amber-50 text-amber-800 flex flex-col items-center justify-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer"
             >
               <Plus className="w-6 h-6" />
               <span className="text-xs sm:text-sm font-semibold">{t.addProduct}</span>
@@ -411,11 +409,15 @@ export function BillingView({
             <button
               type="button"
               onClick={() => setCustomModalOpen(true)}
-              className="min-h-[108px] p-3.5 rounded-2xl border-2 border-dashed border-[#0D6E52]/40 bg-emerald-50/40 hover:bg-emerald-50/80 hover:border-[#0D6E52] text-slate-900 flex flex-col items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+              className="min-h-[112px] p-3.5 rounded-2xl border-2 border-dashed border-[#0D6E52]/35 bg-[#E8F5F0]/60 hover:bg-[#E8F5F0] hover:border-[#0D6E52] text-slate-900 flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer"
             >
-              <Plus className="w-6 h-6 text-[#0D6E52]" />
-              <span className="text-xs sm:text-sm font-bold text-[#0D6E52]">{t.customAmount}</span>
-              <span className="text-[11px] text-slate-600">
+              <span className="w-9 h-9 rounded-full bg-white text-[#0D6E52] shadow-[0_1px_2px_rgba(15,23,42,0.06)] flex items-center justify-center mb-0.5">
+                <Plus className="w-5 h-5" />
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-[#0D6E52] leading-snug text-center">
+                {t.customAmount}
+              </span>
+              <span className="text-[11px] text-slate-500">
                 {lang === 'ta' ? 'நேரடி தொகை சேர்' : 'Quick ₹ entry'}
               </span>
             </button>
@@ -440,19 +442,19 @@ export function BillingView({
                     key={item.id}
                     type="button"
                     onClick={() => setEditingProduct(item)}
-                    className="min-h-[104px] p-3.5 rounded-2xl bg-white border border-amber-300 hover:border-amber-500 text-left flex flex-col justify-between active:scale-[0.98] transition-all"
+                    className="min-h-[108px] p-3.5 rounded-2xl bg-white ring-1 ring-amber-300 hover:ring-amber-500 shadow-[0_1px_3px_rgba(15,23,42,0.04)] text-left flex flex-col justify-between active:scale-[0.97] transition-all cursor-pointer"
                   >
                     <div className="flex items-start justify-between gap-2 w-full">
                       <span className="text-sm font-semibold text-slate-900 leading-snug line-clamp-2">
                         {primaryLabel}
                       </span>
-                      <Pencil className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <Pencil className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     </div>
                     <div className="flex items-baseline justify-between w-full mt-2 pt-2 border-t border-slate-100">
-                      <span className="text-base font-bold font-mono tabular-nums text-amber-800">
+                      <span className="text-base font-extrabold font-mono tabular-nums text-amber-700">
                         {formatInr(item.price)}
                       </span>
-                      <span className="text-[11px] font-medium text-amber-700">
+                      <span className="text-[11px] font-semibold text-amber-700">
                         {lang === 'ta' ? 'திருத்து' : 'Edit'}
                       </span>
                     </div>
@@ -463,17 +465,17 @@ export function BillingView({
               return (
                 <div
                   key={item.id}
-                  className={`min-h-[108px] rounded-2xl border transition-all flex flex-col justify-between overflow-hidden ${
+                  className={`min-h-[112px] rounded-2xl transition-all flex flex-col justify-between overflow-hidden ${
                     isSelected
-                      ? 'bg-emerald-50/70 border-[#0D6E52]'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
+                      ? 'bg-[#E8F5F0]/80 ring-2 ring-[#0D6E52] shadow-[0_4px_14px_-4px_rgba(13,110,82,0.28)]'
+                      : 'surface-card hover:bg-slate-50/70'
                   }`}
                 >
                   {/* Main Tile Tap Area */}
                   <button
                     type="button"
                     onClick={() => incrementItem(item.id)}
-                    className="w-full flex-1 p-3.5 text-left flex flex-col justify-between active:scale-[0.98] transition-transform"
+                    className="w-full flex-1 p-3.5 text-left flex flex-col justify-between active:scale-[0.97] transition-transform cursor-pointer"
                   >
                     <div className="w-full">
                       <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-snug line-clamp-2">
@@ -486,12 +488,12 @@ export function BillingView({
                       )}
                     </div>
 
-                    <div className="flex items-baseline justify-between w-full mt-2">
-                      <span className="text-base font-bold font-mono tabular-nums text-[#0D6E52]">
+                    <div className="flex items-baseline justify-between w-full mt-2.5">
+                      <span className="text-base font-extrabold font-mono tabular-nums text-[#0D6E52]">
                         {formatInr(item.price)}
                       </span>
                       {qty > 0 && (
-                        <span className="text-xs font-mono tabular-nums font-semibold text-slate-700">
+                        <span className="text-xs font-mono tabular-nums font-bold text-[#0D6E52] bg-white px-2 py-0.5 rounded-full shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
                           {formatInr(item.price * qty)}
                         </span>
                       )}
@@ -500,12 +502,12 @@ export function BillingView({
 
                   {/* Inline Quantity Stepper (revealed immediately when selected) */}
                   {qty > 0 && (
-                    <div className="flex items-center border-t border-[#0D6E52]/20 bg-white/90">
+                    <div className="flex items-center border-t border-[#0D6E52]/15 bg-white">
                       <button
                         type="button"
                         onClick={() => decrementItem(item.id)}
                         aria-label="Decrease quantity"
-                        className="min-h-[40px] flex-1 flex items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                        className="min-h-[40px] flex-1 flex items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors cursor-pointer"
                       >
                         <Minus className="w-4 h-4" />
                       </button>
@@ -513,7 +515,7 @@ export function BillingView({
                         type="button"
                         onClick={() => setQtyPickerItem(item)}
                         aria-label={t.qtyPickerTitle}
-                        className="min-h-[40px] min-w-[44px] px-2 font-mono tabular-nums text-sm font-bold text-[#0D6E52] hover:bg-emerald-50 border-x border-slate-100"
+                        className="min-h-[40px] min-w-[44px] px-2 font-mono tabular-nums text-sm font-extrabold text-[#0D6E52] hover:bg-[#E8F5F0] border-x border-slate-100 cursor-pointer"
                       >
                         {qty}
                       </button>
@@ -521,7 +523,7 @@ export function BillingView({
                         type="button"
                         onClick={() => incrementItem(item.id)}
                         aria-label="Increase quantity"
-                        className="min-h-[40px] flex-1 flex items-center justify-center text-[#0D6E52] hover:bg-emerald-50 active:bg-emerald-100 transition-colors"
+                        className="min-h-[40px] flex-1 flex items-center justify-center text-[#0D6E52] hover:bg-[#E8F5F0] active:bg-[#D7EEE5] transition-colors cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -535,7 +537,7 @@ export function BillingView({
 
       {/* RIGHT: PERSISTENT DESKTOP LIVE BILL SLIP */}
       <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-20">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+        <div className="surface-card rounded-3xl p-5">
           <div className="pb-3.5 border-b border-slate-100 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -699,8 +701,8 @@ export function BillingView({
 
       {/* MOBILE / TABLET STICKY BILL TRAY (appears above bottom tab bar only when items are selected) */}
       {activeBillLines.length > 0 && (
-        <div className="lg:hidden fixed bottom-[calc(68px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-0 right-0 z-30 px-3 pb-1 pointer-events-none">
-          <div className="max-w-lg mx-auto bg-slate-900 text-white rounded-2xl p-3 shadow-lg pointer-events-auto border border-slate-800">
+        <div className="lg:hidden fixed bottom-[calc(74px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-0 right-0 z-30 px-3 pb-1 pointer-events-none">
+          <div className="max-w-lg mx-auto bg-slate-900/95 backdrop-blur-md text-white rounded-3xl p-3.5 shadow-[0_16px_40px_-8px_rgba(15,23,42,0.42)] pointer-events-auto border border-white/10">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div className="min-w-0">
                 <p className="text-[11px] text-slate-300 truncate">

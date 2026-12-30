@@ -873,6 +873,7 @@ export function useShopStore({
       ensureCurrentDay: genericTable.ensureTodoCurrentDay,
       addItem: genericTable.addTodoItem,
       toggleItem: genericTable.toggleTodoItem,
+      updateItem: genericTable.updateTodoItem,
       deleteItem: genericTable.deleteTodoItem,
       resetToday: genericTable.resetTodosToday,
     },

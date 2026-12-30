@@ -81,7 +81,7 @@ export function ApkDownloadCard({ lang, compact = false }: ApkDownloadCardProps)
 
   if (compact) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex items-center justify-between gap-3">
+      <div className="surface-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
             <Smartphone className="w-4 h-4" />
@@ -111,7 +111,7 @@ export function ApkDownloadCard({ lang, compact = false }: ApkDownloadCardProps)
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+    <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
           <Smartphone className="w-4 h-4 text-[#0D6E52] shrink-0 mt-1" />

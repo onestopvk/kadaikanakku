@@ -194,7 +194,7 @@ export function LedgerView({
     <div className="space-y-4">
       {/* Range Selector + Contextual Period Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl self-start">
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-full sm:w-auto">
           {(
             [
               { id: 'day', label: t.today },
@@ -210,9 +210,9 @@ export function LedgerView({
                 setRangeMode(tab.id);
                 if (tab.id === 'day') setSelectedDateKey(toDateKey(Date.now()));
               }}
-              className={`min-h-[38px] px-3 sm:px-3.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              className={`flex-1 sm:flex-initial min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 rangeMode === tab.id
-                  ? 'bg-white text-slate-900 shadow-xs'
+                  ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.1)]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -230,12 +230,12 @@ export function LedgerView({
               return (
                 <label
                   title={lang === 'ta' ? 'பழைய தேதி பார்' : 'Pick any past date'}
-                  className={`relative min-h-[44px] ${
-                    isOlderCustomDate ? 'px-2.5' : 'min-w-[44px] px-2'
-                  } py-1.5 rounded-xl border flex flex-col items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                  className={`relative min-h-[48px] ${
+                    isOlderCustomDate ? 'px-3' : 'min-w-[46px] px-2'
+                  } py-1.5 rounded-2xl flex flex-col items-center justify-center shrink-0 cursor-pointer transition-all ${
                     isOlderCustomDate
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'surface-card text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Calendar className="w-4 h-4 shrink-0" />
@@ -275,10 +275,10 @@ export function LedgerView({
                   key={d.key}
                   type="button"
                   onClick={() => setSelectedDateKey(d.key)}
-                  className={`min-h-[44px] min-w-[54px] px-2.5 py-1.5 rounded-xl border text-center shrink-0 transition-colors ${
+                  className={`min-h-[48px] min-w-[54px] px-2.5 py-1.5 rounded-2xl text-center shrink-0 transition-all cursor-pointer ${
                     active
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'surface-card text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   <p className={`text-[10px] leading-tight ${active ? 'text-slate-300' : 'text-slate-500'}`}>
@@ -296,12 +296,12 @@ export function LedgerView({
         {/* MONTH MODE: Previous / Next Month + Month & Year Selectors */}
         {rangeMode === 'month' && (
           <div className="flex items-center gap-1.5 flex-wrap">
-            <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+            <div className="inline-flex items-center gap-1 surface-card rounded-2xl p-1">
               <button
                 type="button"
                 onClick={() => stepMonth(-1)}
                 aria-label={lang === 'ta' ? 'முந்தைய மாதம்' : 'Previous month'}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 active:scale-[0.96] transition-colors"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:scale-[0.96] transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -340,7 +340,7 @@ export function LedgerView({
                 disabled={isCurrentMonthSelected}
                 onClick={() => stepMonth(1)}
                 aria-label={lang === 'ta' ? 'அடுத்த மாதம்' : 'Next month'}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent active:scale-[0.96] transition-colors"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent active:scale-[0.96] transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -353,7 +353,7 @@ export function LedgerView({
                   setSelectedMonthYear(currentYear);
                   setSelectedMonthIndex(currentMonth);
                 }}
-                className="min-h-[38px] px-2.5 rounded-xl border border-[#0D6E52]/30 bg-emerald-50 text-[#0D6E52] text-xs font-semibold hover:bg-emerald-100/70 whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl bg-[#E8F5F0] text-[#0D6E52] text-xs font-semibold hover:bg-[#D7EEE5] whitespace-nowrap cursor-pointer"
               >
                 {lang === 'ta' ? 'இந்த மாதம்' : 'This Month'}
               </button>
@@ -364,12 +364,12 @@ export function LedgerView({
         {/* YEAR MODE: Previous / Next Year + Year Selector */}
         {rangeMode === 'year' && (
           <div className="flex items-center gap-1.5 flex-wrap">
-            <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+            <div className="inline-flex items-center gap-1 surface-card rounded-2xl p-1">
               <button
                 type="button"
                 onClick={() => stepYear(-1)}
                 aria-label={lang === 'ta' ? 'முந்தைய ஆண்டு' : 'Previous year'}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 active:scale-[0.96] transition-colors"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:scale-[0.96] transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -392,7 +392,7 @@ export function LedgerView({
                 disabled={isCurrentYearSelected}
                 onClick={() => stepYear(1)}
                 aria-label={lang === 'ta' ? 'அடுத்த ஆண்டு' : 'Next year'}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent active:scale-[0.96] transition-colors"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent active:scale-[0.96] transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -402,7 +402,7 @@ export function LedgerView({
               <button
                 type="button"
                 onClick={() => setSelectedYear(currentYear)}
-                className="min-h-[38px] px-2.5 rounded-xl border border-[#0D6E52]/30 bg-emerald-50 text-[#0D6E52] text-xs font-semibold hover:bg-emerald-100/70 whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl bg-[#E8F5F0] text-[#0D6E52] text-xs font-semibold hover:bg-[#D7EEE5] whitespace-nowrap cursor-pointer"
               >
                 {currentYear}
               </button>
@@ -413,7 +413,7 @@ export function LedgerView({
 
       {/* YEAR MODE: Compact Horizontal Month Quick-Jump Strip */}
       {rangeMode === 'year' && yearlyMonthSummaries.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
           {yearlyMonthSummaries.map((m) => {
             const net = m.income - m.expense;
             const hasEntries = m.count > 0;
@@ -426,22 +426,22 @@ export function LedgerView({
                   setSelectedMonthIndex(m.monthIndex);
                   setRangeMode('month');
                 }}
-                className={`min-h-[48px] min-w-[74px] px-2.5 py-1.5 rounded-xl border text-left shrink-0 transition-colors active:scale-[0.98] ${
+                className={`min-h-[52px] min-w-[78px] px-3 py-2 rounded-2xl text-left shrink-0 transition-all active:scale-[0.97] cursor-pointer ${
                   hasEntries
-                    ? 'bg-white border-slate-200 hover:border-[#0D6E52]'
-                    : 'bg-slate-50/70 border-slate-200/70 text-slate-400 hover:bg-white hover:text-slate-700'
+                    ? 'surface-card hover:ring-1 hover:ring-[#0D6E52]/30'
+                    : 'bg-slate-200/50 text-slate-400 hover:bg-white hover:text-slate-700'
                 }`}
               >
-                <p className="text-[11px] font-semibold text-slate-600 leading-tight truncate">
+                <p className="text-[11px] font-semibold text-slate-500 leading-tight truncate">
                   {m.shortName}
                 </p>
                 <p
-                  className={`text-xs font-bold font-mono tabular-nums leading-tight mt-0.5 ${
+                  className={`text-xs font-bold font-mono tabular-nums leading-tight mt-1 ${
                     !hasEntries
                       ? 'text-slate-400'
                       : net >= 0
                         ? 'text-[#0D6E52]'
-                        : 'text-rose-700'
+                        : 'text-rose-600'
                   }`}
                 >
                   {hasEntries ? `${net >= 0 ? '+' : '-'}${formatInr(Math.abs(net))}` : '—'}
@@ -452,47 +452,61 @@ export function LedgerView({
         </div>
       )}
 
-      {/* 3-Metric Profit Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-medium text-slate-500">{t.totalIncome}</p>
-          <p className="text-2xl font-bold font-mono tabular-nums text-[#0D6E52] mt-1">
-            +{formatInr(stats.income)}
-          </p>
-          <p className="text-xs text-slate-500 font-mono tabular-nums mt-2">
-            {t.cash} {formatInr(stats.cashIn)} · {t.upi} {formatInr(stats.upiIn)}
-          </p>
+      {/* Hero Profit Summary Card */}
+      <div
+        className={`rounded-3xl p-5 sm:p-6 text-white shadow-[0_12px_28px_-10px_rgba(13,110,82,0.45)] ${
+          stats.net >= 0
+            ? 'bg-gradient-to-br from-[#0D6E52] via-[#0B6148] to-[#074432]'
+            : 'bg-gradient-to-br from-rose-700 via-rose-800 to-rose-900 shadow-[0_12px_28px_-10px_rgba(190,18,60,0.42)]'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-white/75 tracking-wide uppercase">
+              {t.netProfit}
+            </p>
+            <p className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight mt-1 leading-none">
+              {stats.net >= 0 ? '+' : '-'}
+              {formatInr(Math.abs(stats.net))}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-xs text-[11px] font-semibold font-mono tabular-nums whitespace-nowrap">
+            {stats.count} {lang === 'ta' ? 'பதிவுகள்' : 'entries'}
+          </span>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-medium text-slate-500">{t.totalExpense}</p>
-          <p className="text-2xl font-bold font-mono tabular-nums text-rose-700 mt-1">
-            -{formatInr(stats.expense)}
-          </p>
-          <p className="text-xs text-slate-500 mt-2">
-            {rangeEntries.filter((e) => e.type === 'expense').length}{' '}
-            {lang === 'ta' ? 'செலவு பதிவுகள்' : 'expense entries'}
-          </p>
-        </div>
+        <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/15">
+          <div className="rounded-2xl bg-white/10 px-3.5 py-3">
+            <div className="flex items-center gap-1.5 text-white/80">
+              <ArrowDownLeft className="w-3.5 h-3.5" />
+              <p className="text-[11px] font-medium">{t.totalIncome}</p>
+            </div>
+            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums mt-1 leading-none">
+              +{formatInr(stats.income)}
+            </p>
+            <p className="text-[11px] text-white/70 font-mono tabular-nums mt-1.5 truncate">
+              {t.cash} {formatInr(stats.cashIn)} · {t.upi} {formatInr(stats.upiIn)}
+            </p>
+          </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-medium text-slate-500">{t.netProfit}</p>
-          <p
-            className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
-              stats.net >= 0 ? 'text-slate-900' : 'text-rose-700'
-            }`}
-          >
-            {stats.net >= 0 ? '+' : '-'}
-            {formatInr(Math.abs(stats.net))}
-          </p>
-          <p className="text-xs text-slate-500 mt-2">
-            {stats.count} {lang === 'ta' ? 'மொத்த பதிவுகள்' : 'total entries'}
-          </p>
+          <div className="rounded-2xl bg-white/10 px-3.5 py-3">
+            <div className="flex items-center gap-1.5 text-white/80">
+              <ArrowUpRight className="w-3.5 h-3.5" />
+              <p className="text-[11px] font-medium">{t.totalExpense}</p>
+            </div>
+            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums mt-1 leading-none">
+              -{formatInr(stats.expense)}
+            </p>
+            <p className="text-[11px] text-white/70 mt-1.5 truncate">
+              {rangeEntries.filter((e) => e.type === 'expense').length}{' '}
+              {lang === 'ta' ? 'செலவுகள்' : 'expenses'}
+            </p>
+          </div>
         </div>
       </div>
 
       {/* Transaction Feed */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="surface-card rounded-3xl overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
             {(
@@ -506,9 +520,9 @@ export function LedgerView({
                 key={f.id}
                 type="button"
                 onClick={() => setTypeFilter(f.id)}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-all ${
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   typeFilter === f.id
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -517,14 +531,14 @@ export function LedgerView({
             ))}
           </div>
 
-          <span className="text-xs text-slate-500 font-mono tabular-nums">
+          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] text-slate-600 font-semibold font-mono tabular-nums">
             {visibleEntries.length}
           </span>
         </div>
 
         {visibleEntries.length === 0 ? (
-          <div className="py-12 px-4 text-center">
-            <p className="text-sm font-medium text-slate-700">{t.noEntriesYet}</p>
+          <div className="py-14 px-4 text-center">
+            <p className="text-sm font-semibold text-slate-700">{t.noEntriesYet}</p>
             <p className="text-xs text-slate-500 mt-1">{t.noEntriesSub}</p>
           </div>
         ) : (
@@ -558,25 +572,25 @@ export function LedgerView({
                   key={entry.id}
                   type="button"
                   onClick={() => setSelectedEntry(entry)}
-                  className="w-full min-h-[64px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors"
+                  className="w-full min-h-[68px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 active:bg-slate-100/80 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        isExp ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-[#0D6E52]'
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                        isExp ? 'bg-rose-50 text-rose-600' : 'bg-[#E8F5F0] text-[#0D6E52]'
                       }`}
                     >
                       {isExp ? (
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-[18px] h-[18px]" />
                       ) : (
-                        <ArrowDownLeft className="w-4 h-4" />
+                        <ArrowDownLeft className="w-[18px] h-[18px]" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
+                      <p className="text-[14px] font-semibold text-slate-900 truncate leading-snug">
                         {lang === 'ta' ? entry.categoryNameTa : entry.categoryNameEn}
                       </p>
-                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                      <p className="text-xs text-slate-500 truncate mt-0.5 leading-snug">
                         {datePrefix}
                         {time} · {entry.paymentMode === 'upi' ? t.upi : t.cash}
                         {itemSummary ? ` · ${itemSummary}` : ''}
@@ -586,14 +600,14 @@ export function LedgerView({
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span
-                      className={`text-sm sm:text-base font-bold font-mono tabular-nums ${
-                        isExp ? 'text-rose-700' : 'text-[#0D6E52]'
+                      className={`text-[15px] font-bold font-mono tabular-nums ${
+                        isExp ? 'text-rose-600' : 'text-[#0D6E52]'
                       }`}
                     >
                       {isExp ? '-' : '+'}
                       {formatInr(entry.amount)}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <ChevronRight className="w-4 h-4 text-slate-300" />
                   </div>
                 </button>
               );

@@ -201,10 +201,10 @@ export function AuthScreen({
   const savedBranding = readLastBranding();
 
   return (
-    <div className="min-h-screen bg-[#F7F8F9] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F2F4F7] text-slate-900 flex flex-col">
       {/* Compact Header (safe-area aware on Android/iOS) */}
-      <header className="bg-white border-b border-slate-200 pt-safe">
-        <div className="max-w-5xl mx-auto h-[54px] px-4 sm:px-6 flex items-center justify-between gap-3">
+      <header className="bg-white/90 backdrop-blur-lg border-b border-slate-900/[0.06] pt-safe">
+        <div className="max-w-5xl mx-auto h-[58px] px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 flex items-center gap-2.5">
             <ShopBrandIcon
               mobileAppIcon={savedBranding.mobileAppIcon}
@@ -213,7 +213,7 @@ export function AuthScreen({
               alt={t.appName}
               size="sm"
             />
-            <span className="min-w-0 truncate text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">
+            <span className="min-w-0 truncate text-[17px] sm:text-lg font-bold tracking-tight text-slate-900 leading-snug">
               {t.appName}
             </span>
           </div>
@@ -221,7 +221,7 @@ export function AuthScreen({
             type="button"
             onClick={onToggleLang}
             aria-label="Toggle Tamil / English"
-            className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all"
+            className="min-h-[38px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer"
           >
             <Languages className="w-3.5 h-3.5" />
             <span>{lang === 'ta' ? 'EN' : 'தமிழ்'}</span>
@@ -233,9 +233,11 @@ export function AuthScreen({
 
       {/* Main Centered Auth Container */}
       <main className="flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-md space-y-4">
-          <div className="text-center space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t.appName}</h1>
+        <div className="w-full max-w-md space-y-5">
+          <div className="text-center space-y-1.5">
+            <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-slate-900 leading-snug">
+              {t.appName}
+            </h1>
             <p className="text-xs sm:text-sm text-slate-500">
               {lang === 'ta'
                 ? 'எளிய கடை பில், வரவு & செலவு கணக்கு'
@@ -243,9 +245,9 @@ export function AuthScreen({
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
+          <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
             {/* Mode Switcher */}
-            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-2xl">
               {(
                 [
                   { id: 'login', label: t.signIn },
@@ -257,9 +259,9 @@ export function AuthScreen({
                   key={tab.id}
                   type="button"
                   onClick={() => switchMode(tab.id)}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`min-h-[40px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                     mode === tab.id
-                      ? 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.1)]'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -269,7 +271,7 @@ export function AuthScreen({
             </div>
 
             {infoNotice && (
-              <div className="rounded-xl bg-emerald-50 border border-[#0D6E52]/30 px-3.5 py-3 text-xs text-emerald-950 leading-relaxed">
+              <div className="rounded-2xl bg-[#E8F5F0] px-4 py-3 text-xs text-emerald-950 leading-relaxed">
                 {infoNotice}
               </div>
             )}

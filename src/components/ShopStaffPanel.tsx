@@ -230,7 +230,7 @@ export function ShopStaffPanel({ lang, shopName, token, onNotify }: ShopStaffPan
       {/* Add New Staff Form */}
       <form
         onSubmit={handleAddStaff}
-        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5"
+        className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5"
       >
         <div className="flex items-center gap-2">
           <UserPlus className="w-4 h-4 text-[#0D6E52]" />
@@ -318,7 +318,7 @@ export function ShopStaffPanel({ lang, shopName, token, onNotify }: ShopStaffPan
       </form>
 
       {/* Staff List Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3">
+      <div className="surface-card rounded-3xl p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <Users className="w-5 h-5 text-[#0D6E52] shrink-0" />
           <div className="min-w-0">
@@ -346,7 +346,7 @@ export function ShopStaffPanel({ lang, shopName, token, onNotify }: ShopStaffPan
       )}
 
       {/* Staff Rows */}
-      <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+      <div className="surface-card rounded-3xl divide-y divide-slate-100 overflow-hidden">
         {staff.length === 0 ? (
           <div className="py-10 px-4 text-center">
             <p className="text-sm font-medium text-slate-600">{t.noStaffYet}</p>

@@ -20,6 +20,8 @@ import {
   AlertTriangle,
   X,
   Database,
+  LayoutGrid,
+  ChevronLeft,
 } from 'lucide-react';
 import type {
   AppTab,
@@ -44,13 +46,14 @@ import { useShopStore } from './hooks/useShopStore';
 import { useDefaultScreen, readSavedDefaultScreen } from './hooks/useDefaultScreen';
 import { useSimpleMode, readSavedSimpleMode } from './hooks/useSimpleMode';
 import { usePersonalExpenses } from './hooks/usePersonalExpenses';
+import { useAppUpdateCheck } from './hooks/useAppUpdateCheck';
 import { subscribeQuickActions, type QuickAction } from './utils/quickActions';
 import { BillingView } from './components/BillingView';
 import { ExpenseView } from './components/ExpenseView';
 import { SimpleEntryView } from './components/SimpleEntryView';
 import { LedgerView } from './components/LedgerView';
 import { PersonalExpenseView } from './components/PersonalExpenseView';
-import { ShopAdminView } from './components/ShopAdminView';
+import { ShopAdminView, type AdminSection } from './components/ShopAdminView';
 import { SuperAdminView } from './components/SuperAdminView';
 import { StaffProfileView } from './components/StaffProfileView';
 import { AuthScreen } from './components/AuthScreen';
@@ -59,6 +62,8 @@ import { LocalBackupSheet } from './components/LocalBackupSheet';
 import { DbHealthAlertBanner, type DbHealthStatus } from './components/DbHealthAlertBanner';
 import { PinLockScreen } from './components/PinLockScreen';
 import { ShopBrandIcon } from './components/ShopBrandIcon';
+import { MoreHubSheet } from './components/MoreHubSheet';
+import { AppUpdateModal } from './components/AppUpdateModal';
 import {
   clearPinForUser,
   hasPinForUser,
@@ -108,12 +113,15 @@ export default function App() {
   );
   const { simpleMode, setSimpleMode } = useSimpleMode(auth.user?.id ?? null);
   const personalExpenses = usePersonalExpenses(auth.user?.id ?? null);
+  const appUpdate = useAppUpdateCheck();
 
   const t = getText(store.lang);
   const [activeTab, setActiveTab] = useState<AppTab>('billing');
+  const [shopAdminSection, setShopAdminSection] = useState<AdminSection>('products');
   const [superAdminSection, setSuperAdminSection] = useState<SuperAdminSection>('shops');
   const [dailyTodoOpen, setDailyTodoOpen] = useState(false);
   const [localBackupOpen, setLocalBackupOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [externalRepeatItems, setExternalRepeatItems] = useState<BillLineItem[] | null>(null);
   const [pendingQuickAction, setPendingQuickAction] = useState<QuickAction | null>(null);
   const [expenseQuickTrigger, setExpenseQuickTrigger] = useState<{
@@ -145,6 +153,7 @@ export default function App() {
     lastUserIdRef.current = uid;
     setDailyTodoOpen(false);
     setLocalBackupOpen(false);
+    setMoreOpen(false);
     if (!auth.user) {
       setPinGate('none');
       setActiveTab('billing');
@@ -450,14 +459,63 @@ export default function App() {
     />
   ) : null;
 
+  const mobilePrimaryTabs = useMemo<
+    Array<{ id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }>
+  >(() => {
+    const entryLabel = simpleMode ? t.navSimpleEntry : t.navExpense;
+    if (simpleMode) {
+      return [
+        { id: 'expense', label: entryLabel, icon: Wallet },
+        { id: 'ledger', label: t.navLedger, icon: BookOpen },
+      ];
+    }
+    return [
+      { id: 'billing', label: t.navBill, icon: Receipt },
+      { id: 'expense', label: entryLabel, icon: Wallet },
+      { id: 'ledger', label: t.navLedger, icon: BookOpen },
+    ];
+  }, [t, simpleMode]);
+
+  const isSecondaryTab =
+    !isSuperAdmin &&
+    (activeTab === 'personal' || activeTab === 'shop_admin' || activeTab === 'profile');
+
+  const mobileHeaderTitle = useMemo(() => {
+    if (isSuperAdmin) return configuredAppName;
+    if (activeTab === 'personal') return t.navPersonal;
+    if (activeTab === 'profile') return t.navProfile;
+    if (activeTab === 'shop_admin') {
+      const ta = store.lang === 'ta';
+      switch (shopAdminSection) {
+        case 'products':
+          return ta ? 'பொருட்கள் & விலை' : 'Products & Prices';
+        case 'expense_categories':
+          return ta ? 'செலவு வகைகள்' : 'Expense Categories';
+        case 'checklist':
+          return ta ? 'பட்டியல் திருத்தம்' : 'Edit Checklist';
+        case 'staff':
+          return t.staffOtpTab;
+        case 'contacts':
+          return t.contactsTitle;
+        case 'presets':
+          return ta ? 'கடை & அமைப்பு' : 'Shop & Preferences';
+        case 'sync':
+          return ta ? 'சின்க் & பேக்கப்' : 'Sync & Backup';
+        default:
+          return t.navShopAdmin;
+      }
+    }
+    return shopDisplayName;
+  }, [isSuperAdmin, configuredAppName, activeTab, shopAdminSection, store.lang, t, shopDisplayName]);
+
   if (auth.restoring) {
     return (
-      <div className="min-h-screen bg-[#F7F8F9] flex flex-col">
+      <div className="min-h-screen bg-[#F2F4F7] flex flex-col">
         {dbAlertBanner}
         <div className="flex-1 flex items-center justify-center px-4">
-          <div className="text-center space-y-2">
-            <div className="w-8 h-8 border-2 border-[#0D6E52] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-sm font-semibold text-slate-700">{configuredAppName}</p>
+          <div className="text-center space-y-3">
+            <div className="w-9 h-9 border-[3px] border-[#0D6E52]/20 border-t-[#0D6E52] rounded-full animate-spin mx-auto" />
+            <p className="text-sm font-bold tracking-tight text-slate-800">{configuredAppName}</p>
           </div>
         </div>
       </div>
@@ -482,6 +540,12 @@ export default function App() {
           onResetPasswordWithOtp={auth.resetPasswordWithOtp}
           onNotify={(msg) => showToast(msg)}
           topBanner={dbAlertBanner}
+        />
+
+        <AppUpdateModal
+          update={appUpdate.availableUpdate}
+          lang={store.lang}
+          onDismiss={appUpdate.dismissUpdate}
         />
 
         {toast && (
@@ -552,40 +616,55 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8F9] text-slate-900 flex flex-col">
-      {/* TOP BAR (edge-to-edge safe-area aware sticky header) */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 pt-safe">
-        <div className="max-w-7xl mx-auto h-[54px] px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Brand Logo + Shop Wordmark */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isSuperAdmin) {
-                setSuperAdminSection(defaultScreen as SuperAdminSection);
-              } else {
-                const target =
-                  simpleMode && defaultScreen === 'billing'
-                    ? 'expense'
-                    : (defaultScreen as AppTab);
-                setActiveTab(target);
-              }
-            }}
-            className="min-w-0 flex-1 md:flex-initial flex items-center gap-2 text-left"
-          >
-            <ShopBrandIcon
-              mobileAppIcon={!isSuperAdmin ? store.profile.mobileAppIcon : undefined}
-              iconPreset={!isSuperAdmin ? store.profile.iconPreset : undefined}
-              iconColor={!isSuperAdmin ? store.profile.iconColor : undefined}
-              alt={shopDisplayName}
-              size="sm"
-            />
-            <span className="min-w-0 truncate whitespace-nowrap text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">
-              {shopDisplayName}
-            </span>
-          </button>
+    <div className="min-h-screen bg-[#F2F4F7] text-slate-900 flex flex-col">
+      {/* TOP BAR (clean, safe-area aware sticky header) */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-lg border-b border-slate-900/[0.06] pt-safe">
+        <div className="max-w-7xl mx-auto h-[58px] px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Zone 1: Back (on mobile secondary views) OR Brand Icon + Concise Title */}
+          <div className="min-w-0 flex-1 md:flex-initial flex items-center gap-2">
+            {isSecondaryTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(simpleMode ? 'expense' : 'billing')}
+                aria-label={store.lang === 'ta' ? 'பின்செல்' : 'Back'}
+                className="md:hidden w-9 h-9 -ml-1 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 flex items-center justify-center shrink-0 active:scale-[0.96] transition-all cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (isSuperAdmin) {
+                  setSuperAdminSection(defaultScreen as SuperAdminSection);
+                } else {
+                  const target =
+                    simpleMode && defaultScreen === 'billing'
+                      ? 'expense'
+                      : (defaultScreen as AppTab);
+                  setActiveTab(target);
+                }
+              }}
+              className="min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+            >
+              <span className={isSecondaryTab ? 'hidden md:inline-flex' : 'inline-flex'}>
+                <ShopBrandIcon
+                  mobileAppIcon={!isSuperAdmin ? store.profile.mobileAppIcon : undefined}
+                  iconPreset={!isSuperAdmin ? store.profile.iconPreset : undefined}
+                  iconColor={!isSuperAdmin ? store.profile.iconColor : undefined}
+                  alt={shopDisplayName}
+                  size="sm"
+                />
+              </span>
+              <span className="min-w-0 truncate whitespace-nowrap text-[17px] sm:text-lg font-bold tracking-tight text-slate-900 leading-snug">
+                <span className="md:hidden">{mobileHeaderTitle}</span>
+                <span className="hidden md:inline">{shopDisplayName}</span>
+              </span>
+            </button>
+          </div>
 
-          {/* Zone 2: Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-4 lg:gap-6">
+          {/* Zone 2: Desktop Navigation Pills */}
+          <nav className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-slate-100/90">
             {isSuperAdmin
               ? superAdminNavItems.map((item) => {
                   const active = superAdminSection === item.id;
@@ -594,10 +673,10 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => setSuperAdminSection(item.id)}
-                      className={`py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                      className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         active
-                          ? 'text-[#0D6E52] border-[#0D6E52]'
-                          : 'text-slate-600 border-transparent hover:text-slate-900'
+                          ? 'bg-white text-[#0D6E52] shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {item.label}
@@ -611,10 +690,10 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => setActiveTab(item.id)}
-                      className={`py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                      className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         active
-                          ? 'text-[#0D6E52] border-[#0D6E52]'
-                          : 'text-slate-600 border-transparent hover:text-slate-900'
+                          ? 'bg-white text-[#0D6E52] shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {item.label}
@@ -623,22 +702,70 @@ export default function App() {
                 })}
           </nav>
 
-          {/* Zone 3: Role Label + Daily Check (Shop) + Language Toggle + Sign Out */}
+          {/* Zone 3: Mobile (single contextual checklist button) + Desktop actions */}
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-xs font-semibold text-slate-500 whitespace-nowrap">
-              {roleLabel}
-            </span>
-
-            {!isSuperAdmin && activeTab !== 'billing' && (
+            {/* Mobile: show compact Checklist trigger on primary shop screens only */}
+            {!isSuperAdmin && !isSecondaryTab && (
               <button
                 type="button"
                 onClick={() => setDailyTodoOpen(true)}
                 aria-label={t.dailyTodoTitle}
                 title={t.dailyTodoTitle}
-                className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all ${
-                  dailyTodo.allDone
-                    ? 'bg-emerald-50 border-[#0D6E52]/40 text-[#0D6E52]'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                className={`md:hidden min-h-[38px] px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.96] transition-all cursor-pointer ${
+                  dailyTodo.allDone && dailyTodo.totalCount > 0
+                    ? 'bg-[#E8F5F0] text-[#0D6E52]'
+                    : 'bg-slate-100 hover:bg-slate-200/70 text-slate-700'
+                }`}
+              >
+                <ListChecks className="w-4 h-4" />
+                {dailyTodo.totalCount > 0 && (
+                  <span className="font-mono tabular-nums">
+                    {dailyTodo.doneCount}/{dailyTodo.totalCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Mobile: Super Admin still gets quick language toggle */}
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={store.toggleLang}
+                aria-label="Toggle Tamil / English"
+                className="md:hidden min-h-[38px] px-3 rounded-xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.96] transition-all cursor-pointer"
+              >
+                <Languages className="w-3.5 h-3.5" />
+                <span>{store.lang === 'ta' ? 'EN' : 'தமிழ்'}</span>
+              </button>
+            )}
+
+            {/* Mobile: Super Admin Sign Out */}
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => void auth.logout()}
+                aria-label={t.signOut}
+                className="md:hidden min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* Desktop actions */}
+            <span className="hidden lg:inline px-2.5 py-1 rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+              {roleLabel}
+            </span>
+
+            {!isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setDailyTodoOpen(true)}
+                aria-label={t.dailyTodoTitle}
+                title={t.dailyTodoTitle}
+                className={`hidden md:flex min-h-[38px] px-3 rounded-xl text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer ${
+                  dailyTodo.allDone && dailyTodo.totalCount > 0
+                    ? 'bg-[#E8F5F0] text-[#0D6E52]'
+                    : 'bg-slate-100 hover:bg-slate-200/70 text-slate-700'
                 }`}
               >
                 <ListChecks className="w-4 h-4" />
@@ -654,7 +781,7 @@ export default function App() {
               type="button"
               onClick={store.toggleLang}
               aria-label="Toggle Tamil / English"
-              className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all"
+              className="hidden md:flex min-h-[38px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer"
             >
               <Languages className="w-3.5 h-3.5" />
               <span>{store.lang === 'ta' ? 'EN' : 'தமிழ்'}</span>
@@ -665,7 +792,7 @@ export default function App() {
               onClick={() => void auth.logout()}
               aria-label={t.signOut}
               title={`${auth.user.name} (${auth.user.email}) · ${t.signOut}`}
-              className="min-h-[36px] min-w-[36px] px-2 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-700 text-slate-600 flex items-center justify-center shrink-0 transition-colors"
+              className="hidden md:flex min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -676,7 +803,7 @@ export default function App() {
       {dbAlertBanner}
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-4 pb-40 md:pb-10">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 pb-36 md:pb-12">
         {isSuperAdmin ? (
           <SuperAdminView
             lang={store.lang}
@@ -820,12 +947,19 @@ export default function App() {
                 onUpdateContact={importantContacts.updateContact}
                 onToggleContactPin={importantContacts.togglePin}
                 onDeleteContact={importantContacts.deleteContact}
+                todos={dailyTodo.items}
+                onAddTodo={dailyTodo.addItem}
+                onUpdateTodo={dailyTodo.updateItem}
+                onDeleteTodo={dailyTodo.deleteItem}
+                onResetTodosToday={dailyTodo.resetToday}
                 localTodosCount={dailyTodo.totalCount}
                 onOpenLocalBackup={() => setLocalBackupOpen(true)}
                 defaultScreen={defaultScreen}
                 onChangeDefaultScreen={setDefaultScreen}
                 simpleMode={simpleMode}
                 onChangeSimpleMode={setSimpleMode}
+                activeSection={shopAdminSection}
+                onChangeSection={setShopAdminSection}
                 onNotify={(msg) => showToast(msg)}
               />
             )}
@@ -849,18 +983,18 @@ export default function App() {
 
       {/* NON-BLOCKING SNACKBAR / TOAST (ERRORS + UNDO) */}
       {toast && (
-        <div className="fixed top-[calc(max(var(--safe-area-inset-top,0px),env(safe-area-inset-top,0px))+4rem)] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md">
+        <div className="fixed top-[calc(max(var(--safe-area-inset-top,0px),env(safe-area-inset-top,0px))+4.25rem)] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md animate-toast-in">
           <div
             role={toast.variant === 'error' ? 'alert' : 'status'}
-            className={`rounded-xl px-4 py-3 shadow-lg flex items-start justify-between gap-3 ${
+            className={`rounded-2xl px-4 py-3 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.3)] flex items-center justify-between gap-3 ${
               toast.variant === 'error'
-                ? 'bg-rose-900 border border-rose-700 text-white'
-                : 'bg-slate-900 text-white'
+                ? 'bg-rose-700 text-white'
+                : 'bg-slate-900/95 backdrop-blur-md text-white'
             }`}
           >
-            <div className="flex items-start gap-2 min-w-0">
+            <div className="flex items-start gap-2.5 min-w-0">
               {toast.variant === 'error' && (
-                <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-rose-200 shrink-0 mt-0.5" />
               )}
               <span className="text-xs sm:text-sm font-medium break-words leading-snug">
                 {toast.message}
@@ -876,7 +1010,7 @@ export default function App() {
                     }
                     setToast(null);
                   }}
-                  className="text-xs font-bold text-emerald-300 hover:text-emerald-200 whitespace-nowrap"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-xs font-bold text-emerald-300 hover:text-emerald-200 whitespace-nowrap cursor-pointer"
                 >
                   {t.undo}
                 </button>
@@ -886,7 +1020,7 @@ export default function App() {
                   type="button"
                   onClick={() => setToast(null)}
                   aria-label="Dismiss"
-                  className="text-white/70 hover:text-white p-0.5"
+                  className="text-white/75 hover:text-white p-0.5 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -896,10 +1030,10 @@ export default function App() {
         </div>
       )}
 
-      {/* MOBILE FIXED BOTTOM TAB BAR */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe">
+      {/* MOBILE FIXED BOTTOM TAB BAR (3-4 focused tabs + More Hub) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-900/[0.06] shadow-[0_-4px_20px_rgba(15,23,42,0.05)] pb-safe">
         {isSuperAdmin ? (
-          <div className="grid grid-cols-4 h-[62px] items-center">
+          <div className="grid grid-cols-4 h-[66px] px-2 items-center">
             {superAdminNavItems.map((item) => {
               const Icon = item.icon;
               const active = superAdminSection === item.id;
@@ -908,14 +1042,18 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setSuperAdminSection(item.id)}
-                  className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                    active ? 'text-[#0D6E52]' : 'text-slate-500'
-                  }`}
+                  className="h-full flex flex-col items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
                   <span
-                    className={`text-[10px] leading-tight whitespace-nowrap truncate max-w-[110px] ${
-                      active ? 'font-bold' : 'font-medium'
+                    className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors ${
+                      active ? 'bg-[#E8F5F0] text-[#0D6E52]' : 'text-slate-500'
+                    }`}
+                  >
+                    <Icon className={`w-5 h-5 ${active ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
+                  </span>
+                  <span
+                    className={`text-[11px] leading-snug whitespace-nowrap truncate max-w-[84px] ${
+                      active ? 'font-bold text-[#0D6E52]' : 'font-medium text-slate-500'
                     }`}
                   >
                     {item.label}
@@ -927,29 +1065,32 @@ export default function App() {
         ) : (
           <div
             className={`grid ${
-              shopNavItems.length === 5
-                ? 'grid-cols-5'
-                : shopNavItems.length === 4
-                ? 'grid-cols-4'
-                : 'grid-cols-3'
-            } h-[62px] items-center`}
+              mobilePrimaryTabs.length === 2 ? 'grid-cols-3' : 'grid-cols-4'
+            } h-[66px] px-2 items-center`}
           >
-            {shopNavItems.map((item) => {
+            {mobilePrimaryTabs.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const active = !moreOpen && activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                    active ? 'text-[#0D6E52]' : 'text-slate-500'
-                  }`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setActiveTab(item.id);
+                  }}
+                  className="h-full flex flex-col items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
                   <span
-                    className={`text-[10px] leading-tight whitespace-nowrap truncate max-w-full ${
-                      active ? 'font-bold' : 'font-medium'
+                    className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors ${
+                      active ? 'bg-[#E8F5F0] text-[#0D6E52]' : 'text-slate-500'
+                    }`}
+                  >
+                    <Icon className={`w-5 h-5 ${active ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
+                  </span>
+                  <span
+                    className={`text-[11px] leading-snug whitespace-nowrap truncate max-w-full px-0.5 ${
+                      active ? 'font-bold text-[#0D6E52]' : 'font-medium text-slate-500'
                     }`}
                   >
                     {item.label}
@@ -957,10 +1098,75 @@ export default function App() {
                 </button>
               );
             })}
+
+            {/* More Hub Tab */}
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className="h-full flex flex-col items-center justify-center gap-1 cursor-pointer"
+            >
+              <span
+                className={`relative w-12 h-7 rounded-full flex items-center justify-center transition-colors ${
+                  moreOpen || isSecondaryTab ? 'bg-[#E8F5F0] text-[#0D6E52]' : 'text-slate-500'
+                }`}
+              >
+                <LayoutGrid
+                  className={`w-5 h-5 ${
+                    moreOpen || isSecondaryTab ? 'stroke-[2.3]' : 'stroke-[1.9]'
+                  }`}
+                />
+                {dailyTodo.totalCount > 0 && !dailyTodo.allDone && (
+                  <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" />
+                )}
+              </span>
+              <span
+                className={`text-[11px] leading-snug whitespace-nowrap ${
+                  moreOpen || isSecondaryTab
+                    ? 'font-bold text-[#0D6E52]'
+                    : 'font-medium text-slate-500'
+                }`}
+              >
+                {store.lang === 'ta' ? 'மேலும்' : 'More'}
+              </span>
+            </button>
           </div>
         )}
       </nav>
-      {/* PER-SHOP DAILY CHECKLIST SHEET (SYNCED VIA GENERIC TABLE) */}
+
+      {/* MOBILE MORE HUB SHEET */}
+      {!isSuperAdmin && (
+        <MoreHubSheet
+          open={moreOpen}
+          onClose={() => setMoreOpen(false)}
+          lang={store.lang}
+          user={auth.user}
+          shopName={shopDisplayName}
+          roleLabel={roleLabel}
+          canManageShop={canManageShop}
+          simpleMode={simpleMode}
+          activeTab={activeTab}
+          activeAdminSection={shopAdminSection}
+          mobileAppIcon={store.profile.mobileAppIcon}
+          iconPreset={store.profile.iconPreset}
+          iconColor={store.profile.iconColor}
+          productsCount={store.products.length}
+          expenseCategoriesCount={store.expenseCategories.length}
+          contactsCount={importantContacts.contacts.length}
+          pendingSyncCount={store.pendingSyncCount}
+          todoDoneCount={dailyTodo.doneCount}
+          todoTotalCount={dailyTodo.totalCount}
+          todoAllDone={dailyTodo.allDone}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+          onNavigateAdminSection={(sec) => {
+            setShopAdminSection(sec);
+            setActiveTab('shop_admin');
+          }}
+          onOpenDailyTodo={() => setDailyTodoOpen(true)}
+          onToggleLang={store.toggleLang}
+          onLogout={() => void auth.logout()}
+        />
+      )}
+      {/* PER-SHOP DAILY CHECKLIST SHEET (TICK / UNTICK ONLY — EDIT IN SETTINGS) */}
       {!isSuperAdmin && (
         <DailyTodoSheet
           open={dailyTodoOpen}
@@ -970,10 +1176,7 @@ export default function App() {
           doneCount={dailyTodo.doneCount}
           totalCount={dailyTodo.totalCount}
           onEnsureCurrentDay={dailyTodo.ensureCurrentDay}
-          onAdd={dailyTodo.addItem}
           onToggle={dailyTodo.toggleItem}
-          onDelete={dailyTodo.deleteItem}
-          onResetToday={dailyTodo.resetToday}
           onClose={() => setDailyTodoOpen(false)}
         />
       )}
@@ -995,6 +1198,13 @@ export default function App() {
           onClose={() => setLocalBackupOpen(false)}
         />
       )}
+
+      {/* AUTO ANDROID APK UPDATE POPUP (Native Android only) */}
+      <AppUpdateModal
+        update={appUpdate.availableUpdate}
+        lang={store.lang}
+        onDismiss={appUpdate.dismissUpdate}
+      />
     </div>
   );
 }

@@ -527,6 +527,37 @@ export function useShopGenericTable({
     [onRecordUpsert]
   );
 
+  const updateTodoItem = useCallback(
+    (id: string, patch: { text?: string; phase?: DailyTodoPhase }) => {
+      const today = getTodayDateKey();
+      const cur = stateRef.current;
+      const baseItems =
+        cur.todoDateKey === today ? cur.todos : cur.todos.map((i) => ({ ...i, done: false }));
+      const existing = baseItems.find((item) => item.id === id);
+      if (!existing) return;
+      const nextText =
+        patch.text !== undefined ? patch.text.trim().slice(0, 100) : existing.text;
+      if (!nextText) return;
+      const nextPhase = patch.phase ?? existing.phase;
+      const updated: DailyTodoItem = {
+        ...existing,
+        text: nextText,
+        phase: nextPhase,
+      };
+      setState((prev) => {
+        const prevBase =
+          prev.todoDateKey === today ? prev.todos : prev.todos.map((i) => ({ ...i, done: false }));
+        return {
+          ...prev,
+          todoDateKey: today,
+          todos: prevBase.map((item) => (item.id === id ? updated : item)),
+        };
+      });
+      onRecordUpsert?.(toGenericRecordForTodo(updated, today));
+    },
+    [onRecordUpsert]
+  );
+
   const deleteTodoItem = useCallback(
     (id: string) => {
       setState((prev) => ({
@@ -891,6 +922,7 @@ export function useShopGenericTable({
     ensureTodoCurrentDay,
     addTodoItem,
     toggleTodoItem,
+    updateTodoItem,
     deleteTodoItem,
     resetTodosToday,
     // Contacts

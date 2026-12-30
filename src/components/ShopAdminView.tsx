@@ -17,8 +17,13 @@ import {
   HardDrive,
   Tag,
   RotateCcw,
+  ListChecks,
 } from 'lucide-react';
+import { SurfaceCard } from './ui';
+import { ChecklistSettingsPanel } from './ChecklistSettingsPanel';
 import type {
+  DailyTodoItem,
+  DailyTodoPhase,
   ExpenseCategory,
   Language,
   MenuItem,
@@ -98,18 +103,26 @@ interface ShopAdminViewProps {
   onUpdateContact: (id: string, patch: Partial<ContactInput>) => void;
   onToggleContactPin: (id: string) => void;
   onDeleteContact: (id: string) => void;
+  todos: DailyTodoItem[];
+  onAddTodo: (text: string, phase: DailyTodoPhase) => void;
+  onUpdateTodo: (id: string, patch: { text?: string; phase?: DailyTodoPhase }) => void;
+  onDeleteTodo: (id: string) => void;
+  onResetTodosToday: (phase?: DailyTodoPhase) => void;
   localTodosCount: number;
   onOpenLocalBackup: () => void;
   defaultScreen: DefaultScreenId;
   onChangeDefaultScreen: (screen: DefaultScreenId) => void;
   simpleMode: boolean;
   onChangeSimpleMode: (enabled: boolean) => void;
+  activeSection?: AdminSection;
+  onChangeSection?: (section: AdminSection) => void;
   onNotify: (msg: string) => void;
 }
 
-type AdminSection =
+export type AdminSection =
   | 'products'
   | 'expense_categories'
+  | 'checklist'
   | 'staff'
   | 'contacts'
   | 'presets'
@@ -151,19 +164,31 @@ export function ShopAdminView({
   onUpdateContact,
   onToggleContactPin,
   onDeleteContact,
+  todos,
+  onAddTodo,
+  onUpdateTodo,
+  onDeleteTodo,
+  onResetTodosToday,
   localTodosCount,
   onOpenLocalBackup,
   defaultScreen,
   onChangeDefaultScreen,
   simpleMode,
   onChangeSimpleMode,
+  activeSection,
+  onChangeSection,
   onNotify,
 }: ShopAdminViewProps) {
   const t = getText(lang);
 
-  const [section, setSection] = useState<AdminSection>(() =>
+  const [internalSection, setInternalSection] = useState<AdminSection>(() =>
     simpleMode ? 'presets' : 'products'
   );
+  const section = activeSection ?? internalSection;
+  const setSection = (next: AdminSection) => {
+    setInternalSection(next);
+    onChangeSection?.(next);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCat, setFilterCat] = useState<string>('all');
   const [editingProduct, setEditingProduct] = useState<MenuItem | null>(null);
@@ -300,44 +325,45 @@ export function ShopAdminView({
     e.target.value = '';
   };
 
+  const adminTabs: Array<{ id: AdminSection; label: string }> = [
+    ...(!simpleMode
+      ? [{ id: 'products' as AdminSection, label: lang === 'ta' ? 'பொருட்கள் & விலை' : 'Products' }]
+      : []),
+    { id: 'expense_categories', label: lang === 'ta' ? 'செலவு வகைகள்' : 'Expense Categories' },
+    { id: 'checklist', label: lang === 'ta' ? 'பட்டியல்' : 'Checklist' },
+    { id: 'staff', label: t.staffOtpTab },
+    { id: 'contacts', label: t.contactsTitle },
+    { id: 'presets', label: lang === 'ta' ? 'கடை & அமைப்பு' : 'Shop & Settings' },
+    { id: 'sync', label: lang === 'ta' ? 'சின்க் & பேக்கப்' : 'Sync & Backup' },
+  ];
+
   return (
-    <div className="space-y-5">
-      {/* Shop Admin Header Strip */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      {/* Desktop Identity + Pill Sub-Navigation (mobile jumps directly from More Hub) */}
+      <SurfaceCard className="hidden md:flex flex-wrap items-center justify-between gap-3 rounded-3xl">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#E8F5F0] text-[#0D6E52] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900">{t.adminTitle}</h2>
-            <p className="text-xs text-slate-500 truncate">
+            <h2 className="text-base font-bold text-slate-900 leading-snug">{t.adminTitle}</h2>
+            <p className="text-xs text-slate-500 truncate mt-0.5">
               {user.name} · {user.email} · {products.length} {t.items}
             </p>
           </div>
         </div>
-      </div>
+      </SurfaceCard>
 
-      {/* Sub-Navigation Tabs */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl overflow-x-auto no-scrollbar">
-        {(
-          [
-            ...(!simpleMode
-              ? [{ id: 'products' as AdminSection, label: lang === 'ta' ? 'பொருட்கள் & விலை' : 'Products' }]
-              : []),
-            { id: 'expense_categories' as AdminSection, label: lang === 'ta' ? 'செலவு வகைகள்' : 'Expense Categories' },
-            { id: 'staff' as AdminSection, label: t.staffOtpTab },
-            { id: 'contacts' as AdminSection, label: t.contactsTitle },
-            { id: 'presets' as AdminSection, label: lang === 'ta' ? 'கடை & அமைப்பு' : 'Shop & Settings' },
-            { id: 'sync' as AdminSection, label: lang === 'ta' ? 'சின்க் & பேக்கப்' : 'Sync & Backup' },
-          ]
-        ).map((tab) => (
+      {/* DESKTOP: Clean Pill Sub-Navigation */}
+      <div className="hidden md:flex items-center gap-1.5 p-1.5 bg-slate-200/70 rounded-2xl overflow-x-auto no-scrollbar">
+        {adminTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setSection(tab.id)}
-            className={`flex-1 min-h-[42px] px-3 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+            className={`flex-1 min-h-[40px] px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
               section === tab.id
-                ? 'bg-white text-slate-900 shadow-xs'
+                ? 'bg-white text-[#0D6E52] shadow-[0_1px_3px_rgba(15,23,42,0.1)]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -345,6 +371,22 @@ export function ShopAdminView({
           </button>
         ))}
       </div>
+
+      {/* SECTION CONTENT */}
+      <div className="space-y-4">
+
+      {/* TAB: DAILY CHECKLIST EDITOR (ADD / MODIFY / DELETE) */}
+      {section === 'checklist' && (
+        <ChecklistSettingsPanel
+          lang={lang}
+          items={todos}
+          onAdd={onAddTodo}
+          onUpdate={onUpdateTodo}
+          onDelete={onDeleteTodo}
+          onResetToday={onResetTodosToday}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* TAB: EXPENSE CATEGORIES MANAGEMENT (ADD / EDIT / DELETE) */}
       {section === 'expense_categories' && (
@@ -367,7 +409,7 @@ export function ShopAdminView({
                 );
               }
             }}
-            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3"
+            className="surface-card rounded-3xl p-4 sm:p-5 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -409,7 +451,7 @@ export function ShopAdminView({
             </div>
           </form>
 
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="surface-card rounded-3xl divide-y divide-slate-100 overflow-hidden">
             {expenseCategories.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-2">
                 <p className="text-sm font-medium text-slate-600">
@@ -685,7 +727,7 @@ export function ShopAdminView({
             ))}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="surface-card rounded-3xl divide-y divide-slate-100 overflow-hidden">
             {filteredProducts.length === 0 ? (
               <div className="py-10 px-4 text-center">
                 <p className="text-sm font-medium text-slate-600">{t.noProductsInCat}</p>
@@ -811,7 +853,7 @@ export function ShopAdminView({
       {/* TAB: SHOP TYPE PRESETS, SHOP PROFILE & PASSWORD */}
       {section === 'presets' && (
         <div className="grid lg:grid-cols-2 gap-4 items-start">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+          <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center gap-2">
               <Store className="w-4 h-4 text-[#0D6E52]" />
               <h3 className="text-base font-semibold text-slate-900">{t.shopPresetsSection}</h3>
@@ -881,7 +923,7 @@ export function ShopAdminView({
 
             <form
               onSubmit={handleSaveShopNames}
-              className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4"
+              className="surface-card rounded-3xl p-4 sm:p-5 space-y-4"
             >
               <h3 className="text-base font-semibold text-slate-900">
                 {lang === 'ta' ? 'கடை விவரங்கள்' : 'Shop Details'}
@@ -944,7 +986,7 @@ export function ShopAdminView({
             </form>
 
             {user.role !== 'super_admin' && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+              <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center gap-2">
                   <KeyRound className="w-4 h-4 text-slate-700" />
                   <h3 className="text-base font-semibold text-slate-900">
@@ -988,7 +1030,7 @@ export function ShopAdminView({
       {/* TAB: UPSTASH VECTOR CLOUD SYNC & OFFLINE JSON BACKUP */}
       {section === 'sync' && (
         <div className="grid lg:grid-cols-2 gap-4 items-start">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <Cloud className="w-5 h-5 text-[#0D6E52]" />
@@ -1088,7 +1130,7 @@ export function ShopAdminView({
 
           <div className="space-y-4">
             {/* UNIFIED FULL SHOP BACKUP & EXPORT (HANDLES EVERYTHING) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
               <div className="flex items-start gap-2.5">
                 <HardDrive className="w-5 h-5 text-[#0D6E52] shrink-0 mt-0.5" />
                 <div className="min-w-0">
@@ -1187,14 +1229,14 @@ export function ShopAdminView({
       {/* PRESET CONFIRMATION MODAL */}
       {pendingPreset && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
           onClick={() => setPendingPreset(null)}
         >
           <div
-            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 space-y-4"
+            className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl space-y-4 animate-sheet-up"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto sm:hidden" />
+            <div className="w-10 h-1 bg-slate-300/80 rounded-full mx-auto sm:hidden" />
             <div>
               <h3 className="text-lg font-bold text-slate-900">{t.applyPresetTitle}</h3>
               <p className="text-sm text-slate-600 mt-1">
@@ -1246,6 +1288,8 @@ export function ShopAdminView({
       )}
 
       {/* PRODUCT ADD / EDIT MODAL */}
+      {/* Soft card upgrade across ShopAdminView */}
+      </div>
       <ProductEditorModal
         open={Boolean(editingProduct) || addingProduct}
         product={editingProduct}

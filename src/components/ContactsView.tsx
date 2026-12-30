@@ -111,11 +111,11 @@ function ContactEditorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 pb-safe shadow-xl border border-slate-200 max-h-[90vh] flex flex-col"
+        className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-3xl p-5 pb-safe-lg shadow-2xl max-h-[90vh] flex flex-col animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden shrink-0" />
@@ -329,7 +329,7 @@ export function ContactsView({
   return (
     <div className="space-y-4">
       {/* Header Summary & Actions */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="surface-card rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
             <BookUser className="w-5 h-5" />
@@ -432,7 +432,7 @@ export function ContactsView({
 
       {/* Contact List */}
       {contacts.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 py-12 px-5 text-center space-y-3">
+        <div className="surface-card rounded-3xl py-12 px-5 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
             <BookUser className="w-6 h-6" />
           </div>
@@ -462,7 +462,7 @@ export function ContactsView({
           </div>
         </div>
       ) : filteredContacts.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 py-10 px-4 text-center">
+        <div className="surface-card rounded-3xl py-10 px-4 text-center">
           <p className="text-sm font-medium text-slate-600">{t.noMatchingContacts}</p>
         </div>
       ) : (
@@ -475,7 +475,7 @@ export function ContactsView({
             return (
               <div
                 key={contact.id}
-                className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3"
+                className="surface-card rounded-3xl p-4 flex flex-col justify-between gap-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
