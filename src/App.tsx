@@ -198,6 +198,9 @@ export default function App() {
     if (!pendingQuickAction || !auth.isLoggedIn || !auth.user || auth.user.role === 'super_admin') {
       return;
     }
+    setMoreOpen(false);
+    setDailyTodoOpen(false);
+    setLocalBackupOpen(false);
     if (pendingQuickAction === 'bill') {
       if (simpleMode) {
         setActiveTab('expense');
