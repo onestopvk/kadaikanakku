@@ -36,7 +36,7 @@ Summary of the visual redesign, navigation simplification, checklist workflow up
 
 ## Build Details
 - **Package**: `com.kadaikanakku.app` (`versionCode: 1`, `versionName: 1.0.0`)
-- **Output**: `android/app/build/outputs/apk/release/kadai-kanakku-v1.0.0.apk` (`3.44 MB` / `3,611,972` bytes)
+- **Output**: `android/app/build/outputs/apk/release/kadai-kanakku-v1.0.0.apk` (`3.44 MB` / `3,611,960` bytes)
 - **Signing**: APK Signature Scheme v2, RSA 2048-bit (signed with the project release keystore)
-- **APK SHA-256**: `CADFA43B5969C3BB37430ED618F4A8F36F9898C81AE63CBD1E435BACD552A349`
+- **APK SHA-256**: `9B04D191A098BCFD31FC44088D711D4168CF7E4DD18E5D82EC555AFD7C88CE1D`
 - **Verification**: `npm.cmd run lint`, `npm.cmd run build`, `apksigner verify`, `aapt2 dump badging`, and zip check (`0` nested APKs, `assets/public/logo.svg` present) all passed.

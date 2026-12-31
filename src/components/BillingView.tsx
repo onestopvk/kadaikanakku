@@ -252,94 +252,67 @@ export function BillingView({
           activeBillLines.length > 0 ? 'pb-36 md:pb-44 lg:pb-0' : ''
         }`}
       >
-        {/* Top Action Bar: Checklist (desktop only since mobile top bar has it) + Edit Prices */}
-        {(onOpenDailyTodo || canEditProducts) && (
-          <div className="flex items-center justify-between gap-2">
-            {onOpenDailyTodo ? (
+        {/* Quick Repeat Strip (Repeat Last + Recent Orders) + Desktop Checklist */}
+        {((onOpenDailyTodo && !priceEditMode) || (lastBill && lastBill.items && !priceEditMode)) && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {onOpenDailyTodo && (
               <button
                 type="button"
                 onClick={onOpenDailyTodo}
-                className={`hidden md:flex min-h-[40px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold items-center gap-2 active:scale-[0.98] transition-all cursor-pointer ${
+                className={`hidden md:flex min-h-[38px] px-3.5 rounded-full text-xs font-semibold items-center gap-1.5 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   todoAllDone && todoTotalCount > 0
                     ? 'bg-[#E8F5F0] text-[#0D6E52]'
                     : 'surface-card hover:bg-slate-50 text-slate-800'
                 }`}
               >
-                <ListChecks className="w-4 h-4 text-[#0D6E52] shrink-0" />
-                <span className="truncate">{t.dailyTodoTitle}</span>
+                <ListChecks className="w-3.5 h-3.5 text-[#0D6E52] shrink-0" />
+                <span>{t.dailyTodoTitle}</span>
                 {todoTotalCount > 0 && (
-                  <span className="font-mono tabular-nums text-[11px] px-2 py-0.5 rounded-full bg-[#E8F5F0] text-[#0D6E52] shrink-0">
+                  <span className="font-mono tabular-nums text-[11px] font-bold text-[#0D6E52]">
                     {todoDoneCount}/{todoTotalCount}
                   </span>
                 )}
               </button>
-            ) : (
-              <div />
             )}
 
-            {canEditProducts && (
-              <button
-                type="button"
-                onClick={handleTogglePriceEdit}
-                className={`min-h-[40px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer ml-auto ${
-                  priceEditMode
-                    ? 'bg-amber-600 text-white shadow-[0_4px_12px_-2px_rgba(217,119,6,0.4)]'
-                    : 'surface-card text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {priceEditMode ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>{t.doneEditing}</span>
-                  </>
-                ) : (
-                  <>
-                    <Pencil className="w-4 h-4" />
-                    <span>{t.editPrices}</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Unified Single-Line Quick Repeat Strip (Repeat Last + Recent Orders) */}
-        {lastBill && lastBill.items && !priceEditMode && (
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            <button
-              type="button"
-              onClick={() => loadBillItemsIntoCart(lastBill.items!)}
-              className="min-h-[38px] px-3.5 rounded-full bg-[#E8F5F0] hover:bg-[#D7EEE5] text-[#0D6E52] text-xs font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.repeatLast}</span>
-              <span className="font-mono tabular-nums font-bold">
-                {formatInr(lastBill.amount)}
-              </span>
-            </button>
-            {recentBills.slice(1).map((bill) => {
-              const summary = (bill.items || [])
-                .slice(0, 2)
-                .map((i) => `${i.qty}× ${lang === 'ta' ? i.nameTa : i.nameEn}`)
-                .join(', ');
-              const extra = (bill.items?.length || 0) > 2 ? '…' : '';
-              return (
+            {lastBill && lastBill.items && (
+              <>
                 <button
-                  key={bill.id}
                   type="button"
-                  onClick={() => bill.items && loadBillItemsIntoCart(bill.items)}
-                  className="min-h-[38px] px-3.5 rounded-full surface-card hover:bg-slate-50 text-xs text-slate-700 flex items-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer"
+                  onClick={() => loadBillItemsIntoCart(lastBill.items!)}
+                  className="min-h-[38px] px-3.5 rounded-full bg-[#E8F5F0] hover:bg-[#D7EEE5] text-[#0D6E52] text-xs font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span className="truncate max-w-[150px]">
-                    {summary}
-                    {extra}
-                  </span>
-                  <span className="font-mono tabular-nums font-bold text-slate-900">
-                    {formatInr(bill.amount)}
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.repeatLast}</span>
+                  <span className="font-mono tabular-nums font-bold">
+                    {formatInr(lastBill.amount)}
                   </span>
                 </button>
-              );
-            })}
+                {recentBills.slice(1).map((bill) => {
+                  const summary = (bill.items || [])
+                    .slice(0, 2)
+                    .map((i) => `${i.qty}× ${lang === 'ta' ? i.nameTa : i.nameEn}`)
+                    .join(', ');
+                  const extra = (bill.items?.length || 0) > 2 ? '…' : '';
+                  return (
+                    <button
+                      key={bill.id}
+                      type="button"
+                      onClick={() => bill.items && loadBillItemsIntoCart(bill.items)}
+                      className="min-h-[38px] px-3.5 rounded-full surface-card hover:bg-slate-50 text-xs text-slate-700 flex items-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all cursor-pointer"
+                    >
+                      <span className="truncate max-w-[150px]">
+                        {summary}
+                        {extra}
+                      </span>
+                      <span className="font-mono tabular-nums font-bold text-slate-900">
+                        {formatInr(bill.amount)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
           </div>
         )}
 
@@ -362,36 +335,62 @@ export function BillingView({
           </div>
         )}
 
-        {/* Category Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory('all')}
-            className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              selectedCategory === 'all'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'surface-card text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {t.all}
-          </button>
-          {categories.map((cat) => {
-            const active = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'surface-card text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {lang === 'ta' ? cat.nameTa : cat.nameEn}
-              </button>
-            );
-          })}
+        {/* Aligned Category Filter Pills + Edit Prices Action Row */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1 py-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('all')}
+              className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                selectedCategory === 'all'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'surface-card text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.all}
+            </button>
+            {categories.map((cat) => {
+              const active = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'surface-card text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lang === 'ta' ? cat.nameTa : cat.nameEn}
+                </button>
+              );
+            })}
+          </div>
+
+          {canEditProducts && (
+            <button
+              type="button"
+              onClick={handleTogglePriceEdit}
+              className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-1.5 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                priceEditMode
+                  ? 'bg-amber-600 text-white shadow-[0_4px_12px_-2px_rgba(217,119,6,0.4)]'
+                  : 'surface-card text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {priceEditMode ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{t.doneEditing}</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{t.editPrices}</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Product Tile Grid — Simple Entry placed FIRST for instant counter access */}

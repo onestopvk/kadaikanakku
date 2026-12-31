@@ -1037,8 +1037,7 @@ export function ShopAdminView({
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">{t.syncSection}</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {syncInfo.configured ? t.syncConnected : t.syncNotConfigured} ·{' '}
-                    <span className="font-mono">{syncInfo.namespace}</span>
+                    {syncInfo.configured ? t.syncConnected : t.syncNotConfigured}
                   </p>
                 </div>
               </div>
@@ -1060,7 +1059,9 @@ export function ShopAdminView({
 
             {syncInfo.error && (
               <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
-                {syncInfo.error}
+                {lang === 'ta'
+                  ? 'தற்போது சின்க் செய்ய முடியவில்லை. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.'
+                  : 'Unable to sync right now. Please try again later.'}
               </p>
             )}
 

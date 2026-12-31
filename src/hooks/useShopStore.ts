@@ -290,18 +290,17 @@ export function useShopStore({
         setDirtyIds((prev) => prev.filter((id) => id !== `tx:${entry.id}`));
         setLastSyncedAt(Date.now());
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Upstash auto-sync failed';
+        const msg = err instanceof Error ? err.message : 'Cloud sync failed';
         uiLog('error', 'sync', 'Auto-sync to Upstash failed (saved locally)', {
           entryId: entry.id,
           error: msg,
         });
-        setSyncMessage(msg);
-        emitUpstashError(
+        const userMsg =
           lang === 'ta'
-            ? `Upstash சின்க் தோல்வி (சாதனத்தில் சேமிக்கப்பட்டது): ${msg}`
-            : `Upstash auto-sync failed (saved locally): ${msg}`,
-          { operation: 'auto_sync' }
-        );
+            ? 'தானியங்கி சின்க் தோல்வி (தரவு சாதனத்தில் சேமிக்கப்பட்டது)'
+            : 'Auto-sync failed (saved safely on this device)';
+        setSyncMessage(userMsg);
+        emitUpstashError(userMsg, { operation: 'auto_sync' });
       }
     },
     [token, syncInfo.configured, profile.autoSync, lang]
@@ -591,8 +590,8 @@ export function useShopStore({
 
       const msg =
         lang === 'ta'
-          ? `${res.pushedCount} பதிவுகள் Upstash மேகத்தில் சேமிக்கப்பட்டன`
-          : `Backed up ${res.pushedCount} records to Upstash Vector`;
+          ? `${res.pushedCount} பதிவுகள் மேகத்தில் சேமிக்கப்பட்டன`
+          : `Backed up ${res.pushedCount} records to cloud`;
       uiLog('info', 'sync', 'Manual cloud backup succeeded', {
         pushedCount: res.pushedCount,
         deletedCount: res.deletedCount,
@@ -602,12 +601,13 @@ export function useShopStore({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Cloud backup failed';
       uiLog('error', 'sync', 'Manual cloud backup failed', { error: msg });
-      setSyncMessage(msg);
-      emitUpstashError(
-        lang === 'ta' ? `Upstash பேக்கப் தோல்வி: ${msg}` : `Upstash backup failed: ${msg}`,
-        { operation: 'backup_push' }
-      );
-      return { ok: false, message: msg };
+      const userMsg =
+        lang === 'ta'
+          ? 'மேக சேமிப்பு தோல்வி. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.'
+          : 'Cloud backup failed. Please try again later.';
+      setSyncMessage(userMsg);
+      emitUpstashError(userMsg, { operation: 'backup_push' });
+      return { ok: false, message: userMsg };
     } finally {
       setSyncBusy(false);
     }
@@ -680,7 +680,7 @@ export function useShopStore({
       const msg =
         lang === 'ta'
           ? `${res.totalRecords} பதிவுகள் மேகத்திலிருந்து மீட்டெடுக்கப்பட்டன`
-          : `Restored ${res.totalRecords} records from Upstash Vector`;
+          : `Restored ${res.totalRecords} records from cloud`;
       uiLog('info', 'sync', 'Cloud restore succeeded', {
         totalRecords: res.totalRecords,
         itemsCount: res.items.length,
@@ -692,12 +692,13 @@ export function useShopStore({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Cloud restore failed';
       uiLog('error', 'sync', 'Cloud restore failed', { error: msg });
-      setSyncMessage(msg);
-      emitUpstashError(
-        lang === 'ta' ? `Upstash மீட்டெடுப்பு தோல்வி: ${msg}` : `Upstash restore failed: ${msg}`,
-        { operation: 'restore_pull' }
-      );
-      return { ok: false, message: msg };
+      const userMsg =
+        lang === 'ta'
+          ? 'மேகத்திலிருந்து மீட்டெடுக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+          : 'Cloud restore failed. Please try again later.';
+      setSyncMessage(userMsg);
+      emitUpstashError(userMsg, { operation: 'restore_pull' });
+      return { ok: false, message: userMsg };
     } finally {
       setSyncBusy(false);
     }

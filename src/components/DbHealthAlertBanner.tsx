@@ -14,6 +14,7 @@ interface DbHealthAlertBannerProps {
   detail: string | null;
   checking: boolean;
   lang: Language;
+  showTechnicalDetails?: boolean;
   onRetry: () => void;
   onDismiss: () => void;
 }
@@ -23,6 +24,7 @@ export function DbHealthAlertBanner({
   detail,
   checking,
   lang,
+  showTechnicalDetails = false,
   onRetry,
   onDismiss,
 }: DbHealthAlertBannerProps) {
@@ -33,29 +35,50 @@ export function DbHealthAlertBanner({
   const isNotConfigured = status === 'not_configured';
   const isServerUnreachable = status === 'server_unreachable';
 
-  const title = isServerUnreachable
-    ? lang === 'ta'
-      ? 'சர்வர் இணைப்பு சிக்கல் — Backend அணுக முடியவில்லை'
-      : 'Server Connection Problem — Backend Unreachable'
-    : isNotConfigured
-    ? lang === 'ta'
-      ? 'தரவுத்தளம் (Upstash) அமைக்கப்படவில்லை'
-      : 'Database (Upstash) Not Configured'
-    : lang === 'ta'
-    ? 'தரவுத்தள சிக்கல் — Upstash இணைப்பு தோல்வி'
-    : 'Database Problem — Upstash Unavailable';
+  // Hide server configuration notices from non-Super-Admin users
+  if (isNotConfigured && !showTechnicalDetails) {
+    return null;
+  }
 
-  const description = isServerUnreachable
+  const title = showTechnicalDetails
+    ? isServerUnreachable
+      ? lang === 'ta'
+        ? 'சர்வர் இணைப்பு சிக்கல் — Backend அணுக முடியவில்லை'
+        : 'Server Connection Problem — Backend Unreachable'
+      : isNotConfigured
+      ? lang === 'ta'
+        ? 'தரவுத்தளம் (Upstash) அமைக்கப்படவில்லை'
+        : 'Database (Upstash) Not Configured'
+      : lang === 'ta'
+      ? 'தரவுத்தள சிக்கல் — Upstash இணைப்பு தோல்வி'
+      : 'Database Problem — Upstash Unavailable'
+    : isServerUnreachable
     ? lang === 'ta'
-      ? 'ஆப் சர்வருடன் இணைய முடியவில்லை. இணைய இணைப்பு, VITE_API_URL மற்றும் சர்வர் CORS அமைப்பை சரிபார்க்கவும்.'
-      : 'Unable to connect to the backend server. Check your internet connection, VITE_API_URL, and server CORS settings.'
-    : isNotConfigured
-    ? lang === 'ta'
-      ? 'மேக தரவுத்தள இணைப்பு (Upstash) சரியாக உள்ளமைக்கப்படவில்லை. சர்வர் அமைப்புகளை (UPSTASH_VECTOR_REST_URL / TOKEN) சரிபார்க்கவும்.'
-      : 'Upstash cloud database is not configured properly. Check UPSTASH_VECTOR_REST_URL and UPSTASH_VECTOR_REST_TOKEN on the server.'
+      ? 'இணைய / சர்வர் இணைப்பு சிக்கல்'
+      : "Can't reach the server"
     : lang === 'ta'
-    ? 'தரவுத்தளத்தை அணுக முடியவில்லை. உள்நுழைவு மற்றும் மேக தரவு சேமிப்பு பாதிக்கப்படலாம்.'
-    : 'Unable to reach the Upstash database. Sign-in and cloud data sync may fail until the connection recovers.';
+    ? 'மேக சேமிப்பு தற்காலிகமாக நிறுத்தப்பட்டுள்ளது'
+    : 'Cloud sync temporarily unavailable';
+
+  const description = showTechnicalDetails
+    ? isServerUnreachable
+      ? lang === 'ta'
+        ? 'ஆப் சர்வருடன் இணைய முடியவில்லை. இணைய இணைப்பு, VITE_API_URL மற்றும் சர்வர் CORS அமைப்பை சரிபார்க்கவும்.'
+        : 'Unable to connect to the backend server. Check your internet connection, VITE_API_URL, and server CORS settings.'
+      : isNotConfigured
+      ? lang === 'ta'
+        ? 'மேக தரவுத்தள இணைப்பு (Upstash) சரியாக உள்ளமைக்கப்படவில்லை. சர்வர் அமைப்புகளை (UPSTASH_VECTOR_REST_URL / TOKEN) சரிபார்க்கவும்.'
+        : 'Upstash cloud database is not configured properly. Check UPSTASH_VECTOR_REST_URL and UPSTASH_VECTOR_REST_TOKEN on the server.'
+      : lang === 'ta'
+      ? 'தரவுத்தளத்தை அணுக முடியவில்லை. உள்நுழைவு மற்றும் மேக தரவு சேமிப்பு பாதிக்கப்படலாம்.'
+      : 'Unable to reach the Upstash database. Sign-in and cloud data sync may fail until the connection recovers.'
+    : isServerUnreachable
+    ? lang === 'ta'
+      ? 'உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.'
+      : 'Please check your internet connection and try again.'
+    : lang === 'ta'
+    ? 'தரவு உங்கள் சாதனத்தில் பாதுகாப்பாக உள்ளது. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.'
+    : 'Your data is safe on this device. Please try again in a moment.';
 
   const retryLabel = lang === 'ta' ? 'மீண்டும் சரிபார்' : 'Retry';
   const dismissLabel = lang === 'ta' ? 'மூடு' : 'Dismiss alert';
@@ -88,7 +111,7 @@ export function DbHealthAlertBanner({
             >
               {description}
             </p>
-            {detail && (
+            {showTechnicalDetails && detail && (
               <p
                 className={`text-[11px] font-mono break-words leading-snug pt-0.5 ${
                   isNotConfigured ? 'text-amber-800' : 'text-rose-200'

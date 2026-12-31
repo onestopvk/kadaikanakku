@@ -271,17 +271,23 @@ export default function App() {
     void checkDbHealth();
   }, [checkDbHealth]);
 
-  // Surface any Upstash Vector cloud failure as a persistent alert banner + snackbar
+  // Surface any cloud sync failure as a persistent alert banner + snackbar
+  // (technical details are shown only to Super Admins)
   useEffect(() => {
     return subscribeUpstashErrors((evt) => {
       setDbHealth({ status: 'down', detail: evt.message });
       setDbAlertDismissed(false);
       // Avoid duplicate floating toast for health probe itself; banner already alerts the user
       if (evt.operation !== '/api/sync/status') {
-        showToast(evt.message, undefined, 'error');
+        const msg = isSuperAdmin
+          ? evt.message
+          : store.lang === 'ta'
+          ? 'மேக சேமிப்பில் சிக்கல். தரவு சாதனத்தில் பாதுகாப்பாக உள்ளது.'
+          : 'Cloud sync issue. Your data is safe on this device.';
+        showToast(msg, undefined, 'error');
       }
     });
-  }, [showToast]);
+  }, [showToast, isSuperAdmin, store.lang]);
 
   // Keep browser tab icon, theme-color, cached branding, and Android launcher icon synced to Settings
   useEffect(() => {
@@ -451,6 +457,7 @@ export default function App() {
       detail={dbHealth.detail}
       checking={dbChecking}
       lang={store.lang}
+      showTechnicalDetails={isSuperAdmin}
       onRetry={() => {
         setDbAlertDismissed(false);
         void checkDbHealth();
