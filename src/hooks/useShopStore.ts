@@ -162,7 +162,10 @@ export function useShopStore({
       setPendingDeletes((prev) => prev.filter((id) => id !== dirtyKey));
 
       if (!token || !syncInfo.configured || !profile.autoSync) return;
-      if (record.kind === 'contact' && !canManageCatalog) return;
+      if (
+        (record.kind === 'contact' || record.kind === 'product_category') &&
+        !canManageCatalog
+      ) return;
 
       void apiRequest('/api/sync/push', {
         method: 'POST',
@@ -209,6 +212,7 @@ export function useShopStore({
     shopId,
     lang,
     defaultExpenseCategories: currentPreset.expenseCategories,
+    defaultProductCategories: currentPreset.categories,
     onRecordUpsert: handleGenericRecordUpsert,
     onRecordDelete: handleGenericRecordDelete,
   });
@@ -833,7 +837,10 @@ export function useShopStore({
   );
 
   const productCategories = useMemo(() => {
-    const base = [...currentPreset.categories];
+    const base =
+      genericTable.productCategories.length > 0
+        ? [...genericTable.productCategories]
+        : [...currentPreset.categories];
     const known = new Set(base.map((c) => c.id));
     for (const p of products) {
       if (!known.has(p.category)) {
@@ -842,7 +849,11 @@ export function useShopStore({
       }
     }
     return base;
-  }, [currentPreset.categories, products]);
+  }, [genericTable.productCategories, currentPreset.categories, products]);
+
+  const resetProductCategoriesToPreset = useCallback(() => {
+    genericTable.applyPresetProductCategories(currentPreset.categories, 'replace');
+  }, [genericTable, currentPreset.categories]);
 
   const recentBills = useMemo(
     () => entries.filter((e) => e.source === 'bill' && e.items && e.items.length > 0).slice(0, 3),
@@ -859,6 +870,10 @@ export function useShopStore({
     currentPreset,
     products,
     productCategories,
+    addProductCategory: genericTable.addProductCategory,
+    updateProductCategory: genericTable.updateProductCategory,
+    deleteProductCategory: genericTable.deleteProductCategory,
+    resetProductCategoriesToPreset,
     expenseCategories: genericTable.expenseCategories,
     addExpenseCategory: genericTable.addExpenseCategory,
     updateExpenseCategory: genericTable.updateExpenseCategory,

@@ -195,7 +195,7 @@ export interface ShopContact {
   updatedAt: number;
 }
 
-export type ShopGenericKind = 'todo' | 'expense_category' | 'contact';
+export type ShopGenericKind = 'todo' | 'expense_category' | 'product_category' | 'contact';
 
 export interface ShopGenericRecord {
   id: string;

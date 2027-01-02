@@ -69,6 +69,10 @@ interface ShopAdminViewProps {
     patch: Partial<Pick<MenuItem, 'nameTa' | 'nameEn' | 'price' | 'category'>>
   ) => void;
   onDeleteProduct: (productId: string) => void;
+  onAddProductCategory: (input: { nameTa: string; nameEn: string }) => ProductCategory | null;
+  onUpdateProductCategory: (id: string, patch: { nameTa?: string; nameEn?: string }) => void;
+  onDeleteProductCategory: (id: string) => void;
+  onResetProductCategories: () => void;
   onAddExpenseCategory: (input: { nameTa: string; nameEn: string }) => ExpenseCategory | null;
   onUpdateExpenseCategory: (id: string, patch: { nameTa?: string; nameEn?: string }) => void;
   onDeleteExpenseCategory: (id: string) => void;
@@ -147,6 +151,10 @@ export function ShopAdminView({
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
+  onAddProductCategory,
+  onUpdateProductCategory,
+  onDeleteProductCategory,
+  onResetProductCategories,
   onAddExpenseCategory,
   onUpdateExpenseCategory,
   onDeleteExpenseCategory,
@@ -204,6 +212,16 @@ export function ShopAdminView({
   const [editExpCatEn, setEditExpCatEn] = useState('');
   const [confirmDeleteExpCatId, setConfirmDeleteExpCatId] = useState<string | null>(null);
   const [confirmResetExpCats, setConfirmResetExpCats] = useState(false);
+
+  // Selling item (bill/product) category management state
+  const [prodCatsOpen, setProdCatsOpen] = useState(false);
+  const [newProdCatTa, setNewProdCatTa] = useState('');
+  const [newProdCatEn, setNewProdCatEn] = useState('');
+  const [editingProdCatId, setEditingProdCatId] = useState<string | null>(null);
+  const [editProdCatTa, setEditProdCatTa] = useState('');
+  const [editProdCatEn, setEditProdCatEn] = useState('');
+  const [confirmDeleteProdCatId, setConfirmDeleteProdCatId] = useState<string | null>(null);
+  const [confirmResetProdCats, setConfirmResetProdCats] = useState(false);
 
   const [pendingPreset, setPendingPreset] = useState<ShopType | null>(null);
   const [shopNameTa, setShopNameTa] = useState(profile.shopNameTa);
@@ -699,33 +717,286 @@ export function ShopAdminView({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setFilterCat('all')}
-              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
-                filterCat === 'all'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white border border-slate-200 text-slate-600'
-              }`}
-            >
-              {t.all} ({products.length})
-            </button>
-            {categories.map((cat) => (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1">
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => setFilterCat(cat.id)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
-                  filterCat === cat.id
+                onClick={() => setFilterCat('all')}
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                  filterCat === 'all'
                     ? 'bg-slate-900 text-white'
                     : 'bg-white border border-slate-200 text-slate-600'
                 }`}
               >
-                {lang === 'ta' ? cat.nameTa : cat.nameEn}
+                {t.all} ({products.length})
               </button>
-            ))}
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setFilterCat(cat.id)}
+                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                    filterCat === cat.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600'
+                  }`}
+                >
+                  {lang === 'ta' ? cat.nameTa : cat.nameEn}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setProdCatsOpen((v) => !v)}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                prodCatsOpen
+                  ? 'bg-[#E8F5F0] text-[#0D6E52] ring-1 ring-[#0D6E52]/30'
+                  : 'surface-card text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>{lang === 'ta' ? 'பிரிவுகள்' : 'Categories'}</span>
+            </button>
           </div>
+
+          {prodCatsOpen && (
+            <SurfaceCard className="rounded-3xl space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-[#0D6E52]" />
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                    {lang === 'ta' ? 'பொருள் பிரிவுகள் நிர்வாகம்' : 'Manage Selling Item Categories'}
+                  </h3>
+                </div>
+                <span className="text-xs font-mono tabular-nums text-slate-500">
+                  {categories.length}
+                </span>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newProdCatTa.trim() && !newProdCatEn.trim()) return;
+                  const created = onAddProductCategory({
+                    nameTa: newProdCatTa.trim(),
+                    nameEn: newProdCatEn.trim(),
+                  });
+                  if (created) {
+                    setNewProdCatTa('');
+                    setNewProdCatEn('');
+                    onNotify(
+                      lang === 'ta'
+                        ? 'புதிய பொருள் பிரிவு சேர்க்கப்பட்டது'
+                        : 'Item category added'
+                    );
+                  }
+                }}
+                className="grid sm:grid-cols-12 gap-2"
+              >
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={newProdCatTa}
+                  onChange={(e) => setNewProdCatTa(e.target.value)}
+                  placeholder={lang === 'ta' ? 'தமிழ் பெயர் (எ.கா. ஜூஸ்)' : 'Tamil name (optional)'}
+                  className="sm:col-span-5 min-h-[42px] px-3.5 rounded-xl bg-slate-100/80 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
+                />
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={newProdCatEn}
+                  onChange={(e) => setNewProdCatEn(e.target.value)}
+                  placeholder={lang === 'ta' ? 'English name (விருப்பம்)' : 'English name (e.g. Juices)'}
+                  className="sm:col-span-5 min-h-[42px] px-3.5 rounded-xl bg-slate-100/80 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
+                />
+                <button
+                  type="submit"
+                  disabled={!newProdCatTa.trim() && !newProdCatEn.trim()}
+                  className="sm:col-span-2 min-h-[42px] px-3 rounded-xl bg-[#0D6E52] hover:bg-[#09543E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
+                </button>
+              </form>
+
+              <div className="divide-y divide-slate-100 rounded-2xl bg-slate-50/70 overflow-hidden">
+                {categories.map((cat) => {
+                  const isEditing = editingProdCatId === cat.id;
+                  const isConfirmDel = confirmDeleteProdCatId === cat.id;
+                  const itemCount = products.filter((p) => p.category === cat.id).length;
+
+                  if (isEditing) {
+                    return (
+                      <div key={cat.id} className="p-3 bg-white space-y-2.5">
+                        <div className="grid sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={editProdCatTa}
+                            onChange={(e) => setEditProdCatTa(e.target.value)}
+                            placeholder={t.tamilName}
+                            className="w-full min-h-[40px] px-3 rounded-xl bg-slate-100/80 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
+                          />
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={editProdCatEn}
+                            onChange={(e) => setEditProdCatEn(e.target.value)}
+                            placeholder={t.englishName}
+                            className="w-full min-h-[40px] px-3 rounded-xl bg-slate-100/80 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/30"
+                          />
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingProdCatId(null)}
+                            className="min-h-[34px] px-3 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                          >
+                            {t.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editProdCatTa.trim() && !editProdCatEn.trim()}
+                            onClick={() => {
+                              onUpdateProductCategory(cat.id, {
+                                nameTa: editProdCatTa.trim(),
+                                nameEn: editProdCatEn.trim(),
+                              });
+                              setEditingProdCatId(null);
+                              onNotify(
+                                lang === 'ta'
+                                  ? 'பொருள் பிரிவு புதுப்பிக்கப்பட்டது'
+                                  : 'Item category updated'
+                              );
+                            }}
+                            className="min-h-[34px] px-3.5 rounded-xl bg-[#0D6E52] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{t.save}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={cat.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {cat.nameTa}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {cat.nameEn !== cat.nameTa ? `${cat.nameEn} · ` : ''}
+                          {itemCount} {t.items}
+                        </p>
+                      </div>
+
+                      {isConfirmDel ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteProdCatId(null)}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
+                          >
+                            {t.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteProductCategory(cat.id);
+                              if (filterCat === cat.id) setFilterCat('all');
+                              setConfirmDeleteProdCatId(null);
+                              onNotify(
+                                lang === 'ta'
+                                  ? `${cat.nameTa} நீக்கப்பட்டது`
+                                  : `Deleted ${cat.nameEn}`
+                              );
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {t.delete}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteProdCatId(null);
+                              setEditingProdCatId(cat.id);
+                              setEditProdCatTa(cat.nameTa);
+                              setEditProdCatEn(cat.nameEn);
+                            }}
+                            aria-label={lang === 'ta' ? 'பிரிவு திருத்து' : 'Edit category'}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-500 hover:text-[#0D6E52] hover:bg-[#E8F5F0] cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProdCatId(null);
+                              setConfirmDeleteProdCatId(cat.id);
+                            }}
+                            aria-label={lang === 'ta' ? 'பிரிவு நீக்கு' : 'Delete category'}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end">
+                {confirmResetProdCats ? (
+                  <div className="flex items-center gap-2 bg-slate-100 rounded-xl px-3 py-1.5">
+                    <span className="text-xs text-slate-700">
+                      {lang === 'ta' ? 'இயல்பு பிரிவுகளை மீட்டமைக்கவா?' : 'Reset to preset defaults?'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetProdCats(false)}
+                      className="min-h-[30px] px-2 rounded-lg bg-white text-xs font-semibold text-slate-600 cursor-pointer"
+                    >
+                      {t.cancel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetProductCategories();
+                        setFilterCat('all');
+                        setConfirmResetProdCats(false);
+                        onNotify(
+                          lang === 'ta'
+                            ? 'இயல்பு பொருள் பிரிவுகள் மீட்டமைக்கப்பட்டன'
+                            : 'Default item categories restored'
+                        );
+                      }}
+                      className="min-h-[30px] px-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {lang === 'ta' ? 'மீட்டமை' : 'Reset'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetProdCats(true)}
+                    className="min-h-[34px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{lang === 'ta' ? 'இயல்பு பிரிவுகளை மீட்டமை' : 'Reset Preset Defaults'}</span>
+                  </button>
+                )}
+              </div>
+            </SurfaceCard>
+          )}
 
           <div className="surface-card rounded-3xl divide-y divide-slate-100 overflow-hidden">
             {filteredProducts.length === 0 ? (

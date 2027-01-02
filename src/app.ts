@@ -2110,7 +2110,7 @@ app.post('/api/sync/push', async (c) => {
     rawGenericRecords.some((rec: unknown) => {
       if (!rec || typeof rec !== 'object') return false;
       const kind = (rec as Record<string, unknown>).kind;
-      return kind === 'contact';
+      return kind === 'contact' || kind === 'product_category';
     }) ||
     rawDeletedIds.some(
       (id: unknown) =>
@@ -2303,7 +2303,12 @@ app.post('/api/sync/push', async (c) => {
     if (!raw || typeof raw !== 'object') continue;
     const rec = raw as Record<string, unknown>;
     const kind = rec.kind as ShopGenericKind;
-    if (kind !== 'todo' && kind !== 'expense_category' && kind !== 'contact') continue;
+    if (
+      kind !== 'todo' &&
+      kind !== 'expense_category' &&
+      kind !== 'product_category' &&
+      kind !== 'contact'
+    ) continue;
     if (!isValidString(rec.id, 64) || !/^[a-zA-Z0-9_-]+$/.test(rec.id)) continue;
     const payload =
       rec.data && typeof rec.data === 'object' && !Array.isArray(rec.data)
@@ -2318,7 +2323,7 @@ app.post('/api/sync/push', async (c) => {
     let safeData: Record<string, unknown> | null = null;
     let searchText = '';
 
-    if (kind === 'expense_category') {
+    if (kind === 'expense_category' || kind === 'product_category') {
       const nameTa = isValidString(payload.nameTa, 80) ? payload.nameTa.trim() : '';
       const nameEn = isValidString(payload.nameEn, 80) ? payload.nameEn.trim() : '';
       if (!nameTa && !nameEn) continue;
@@ -2329,7 +2334,7 @@ app.post('/api/sync/push', async (c) => {
         sortOrder: isFiniteNonNegNumber(payload.sortOrder, 10_000) ? payload.sortOrder : 0,
         updatedAt,
       };
-      searchText = `expense_category ${safeData.nameTa} ${safeData.nameEn}`;
+      searchText = `${kind} ${safeData.nameTa} ${safeData.nameEn}`;
     } else if (kind === 'todo') {
       const text = isValidString(payload.text, 100) ? payload.text.trim() : '';
       if (!text) continue;
@@ -2539,7 +2544,12 @@ app.get('/api/sync/pull', async (c) => {
           const idKind = colonIdx > 0 ? rest.slice(0, colonIdx) : '';
           const idKey = colonIdx > 0 ? rest.slice(colonIdx + 1) : '';
           const rawKind = typeof meta.kind === 'string' ? meta.kind : idKind;
-          if (rawKind !== 'todo' && rawKind !== 'expense_category' && rawKind !== 'contact') {
+          if (
+            rawKind !== 'todo' &&
+            rawKind !== 'expense_category' &&
+            rawKind !== 'product_category' &&
+            rawKind !== 'contact'
+          ) {
             continue;
           }
           let parsedData: Record<string, unknown> | null = null;

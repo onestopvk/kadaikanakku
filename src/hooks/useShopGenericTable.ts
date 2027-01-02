@@ -5,6 +5,7 @@ import type {
   DailyTodoPhase,
   ExpenseCategory,
   Language,
+  ProductCategory,
   ShopContact,
   ShopGenericRecord,
 } from '../types/shop';
@@ -23,7 +24,9 @@ interface StoredGenericTableState {
   todoDateKey: string;
   seededTodos: boolean;
   seededCategories: boolean;
+  seededProductCategories?: boolean;
   expenseCategories: ExpenseCategory[];
+  productCategories?: ProductCategory[];
   todos: DailyTodoItem[];
   contacts: ShopContact[];
 }
@@ -112,7 +115,8 @@ function normalizePresetCategories(list: ExpenseCategory[]): ExpenseCategory[] {
 function loadGenericTableState(
   shopId: string,
   lang: Language,
-  defaultExpenseCategories: ExpenseCategory[]
+  defaultExpenseCategories: ExpenseCategory[],
+  defaultProductCategories: ProductCategory[] = []
 ): StoredGenericTableState {
   const today = getTodayDateKey();
   const keys = buildStorageKeys(shopId);
@@ -175,12 +179,32 @@ function loadGenericTableState(
         updatedAt: typeof c.updatedAt === 'number' && Number.isFinite(c.updatedAt) ? c.updatedAt : Date.now(),
       }));
 
+      const seededProductCategories = Boolean(parsed.seededProductCategories);
+      const rawProdCats = Array.isArray(parsed.productCategories)
+        ? parsed.productCategories.filter(
+            (c): c is ProductCategory =>
+              Boolean(c) &&
+              typeof c.id === 'string' &&
+              (typeof c.nameTa === 'string' || typeof c.nameEn === 'string')
+          )
+        : [];
+      const productCategories: ProductCategory[] =
+        seededProductCategories || rawProdCats.length > 0
+          ? rawProdCats.map((c) => ({
+              id: c.id,
+              nameTa: (c.nameTa || c.nameEn || '').trim().slice(0, 80),
+              nameEn: (c.nameEn || c.nameTa || '').trim().slice(0, 80),
+            }))
+          : defaultProductCategories.map((c) => ({ ...c }));
+
       return {
         version: 1,
         todoDateKey: today,
         seededTodos: parsed.seededTodos !== false,
         seededCategories: true,
+        seededProductCategories: true,
         expenseCategories,
+        productCategories,
         todos: parsed.seededTodos === false && todos.length === 0 ? createStarterTodos(lang) : todos,
         contacts,
       };
@@ -251,7 +275,9 @@ function loadGenericTableState(
     todoDateKey: today,
     seededTodos: true,
     seededCategories: true,
+    seededProductCategories: true,
     expenseCategories: normalizePresetCategories(defaultExpenseCategories),
+    productCategories: defaultProductCategories.map((c) => ({ ...c })),
     todos: migratedTodos ?? createStarterTodos(lang),
     contacts: migratedContacts,
   };
@@ -276,6 +302,25 @@ function toGenericRecordForCategory(cat: ExpenseCategory): ShopGenericRecord {
       nameTa: cat.nameTa,
       nameEn: cat.nameEn,
       sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : 0,
+      updatedAt,
+    },
+  };
+}
+
+function toGenericRecordForProductCategory(
+  cat: ProductCategory,
+  sortOrder = 0,
+  updatedAt = Date.now()
+): ShopGenericRecord {
+  return {
+    id: cat.id,
+    kind: 'product_category',
+    updatedAt,
+    data: {
+      id: cat.id,
+      nameTa: cat.nameTa,
+      nameEn: cat.nameEn,
+      sortOrder,
       updatedAt,
     },
   };
@@ -321,6 +366,7 @@ export interface UseShopGenericTableOptions {
   shopId: string;
   lang: Language;
   defaultExpenseCategories: ExpenseCategory[];
+  defaultProductCategories?: ProductCategory[];
   onRecordUpsert?: (record: ShopGenericRecord) => void;
   onRecordDelete?: (deleteId: string) => void;
 }
@@ -337,12 +383,13 @@ export function useShopGenericTable({
   shopId,
   lang,
   defaultExpenseCategories,
+  defaultProductCategories = [],
   onRecordUpsert,
   onRecordDelete,
 }: UseShopGenericTableOptions) {
   const loadedShopRef = useRef<string>(shopId);
   const [state, setState] = useState<StoredGenericTableState>(() =>
-    loadGenericTableState(shopId, lang, defaultExpenseCategories)
+    loadGenericTableState(shopId, lang, defaultExpenseCategories, defaultProductCategories)
   );
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -351,8 +398,10 @@ export function useShopGenericTable({
   useEffect(() => {
     if (loadedShopRef.current === shopId) return;
     loadedShopRef.current = shopId;
-    setState(loadGenericTableState(shopId, lang, defaultExpenseCategories));
-  }, [shopId, lang, defaultExpenseCategories]);
+    setState(
+      loadGenericTableState(shopId, lang, defaultExpenseCategories, defaultProductCategories)
+    );
+  }, [shopId, lang, defaultExpenseCategories, defaultProductCategories]);
 
   // Persist immediately to localStorage
   useEffect(() => {
@@ -459,6 +508,113 @@ export function useShopGenericTable({
       }
     },
     [state.expenseCategories, onRecordDelete, onRecordUpsert]
+  );
+
+  // =========================================================================
+  // PRODUCT / BILL CATEGORIES CRUD
+  // =========================================================================
+
+  const addProductCategory = useCallback(
+    (input: { nameTa: string; nameEn: string }): ProductCategory | null => {
+      const cleanTa = input.nameTa.trim().slice(0, 80);
+      const cleanEn = input.nameEn.trim().slice(0, 80);
+      if (!cleanTa && !cleanEn) return null;
+      const now = Date.now();
+      const created: ProductCategory = {
+        id: `pcat_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        nameTa: cleanTa || cleanEn,
+        nameEn: cleanEn || cleanTa,
+      };
+      const sortOrder = (stateRef.current.productCategories || []).length;
+      setState((prev) => ({
+        ...prev,
+        seededProductCategories: true,
+        productCategories: [...(prev.productCategories || []), created],
+      }));
+      onRecordUpsert?.(toGenericRecordForProductCategory(created, sortOrder, now));
+      return created;
+    },
+    [onRecordUpsert]
+  );
+
+  const updateProductCategory = useCallback(
+    (id: string, patch: { nameTa?: string; nameEn?: string }) => {
+      const list = stateRef.current.productCategories || [];
+      const idx = list.findIndex((c) => c.id === id);
+      if (idx === -1) return;
+      const existing = list[idx];
+      const nextTa = patch.nameTa !== undefined ? patch.nameTa.trim().slice(0, 80) : existing.nameTa;
+      const nextEn = patch.nameEn !== undefined ? patch.nameEn.trim().slice(0, 80) : existing.nameEn;
+      if (!nextTa && !nextEn) return;
+      const updatedCat: ProductCategory = {
+        ...existing,
+        nameTa: nextTa || nextEn,
+        nameEn: nextEn || nextTa,
+      };
+      setState((prev) => ({
+        ...prev,
+        seededProductCategories: true,
+        productCategories: (prev.productCategories || []).map((c) =>
+          c.id === id ? updatedCat : c
+        ),
+      }));
+      onRecordUpsert?.(toGenericRecordForProductCategory(updatedCat, idx, Date.now()));
+    },
+    [onRecordUpsert]
+  );
+
+  const deleteProductCategory = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        seededProductCategories: true,
+        productCategories: (prev.productCategories || []).filter((c) => c.id !== id),
+      }));
+      onRecordDelete?.(`gen:product_category:${id}`);
+    },
+    [onRecordDelete]
+  );
+
+  const applyPresetProductCategories = useCallback(
+    (presetCategories: ProductCategory[], mode: 'replace' | 'append') => {
+      const normalized: ProductCategory[] = presetCategories.map((c) => ({
+        id: c.id,
+        nameTa: (c.nameTa || c.nameEn || '').trim().slice(0, 80),
+        nameEn: (c.nameEn || c.nameTa || '').trim().slice(0, 80),
+      }));
+      const currentList = stateRef.current.productCategories || [];
+      if (mode === 'replace') {
+        const newIds = new Set(normalized.map((c) => c.id));
+        for (const old of currentList) {
+          if (!newIds.has(old.id)) {
+            onRecordDelete?.(`gen:product_category:${old.id}`);
+          }
+        }
+        setState((prev) => ({
+          ...prev,
+          seededProductCategories: true,
+          productCategories: normalized,
+        }));
+        normalized.forEach((c, idx) => {
+          onRecordUpsert?.(toGenericRecordForProductCategory(c, idx, Date.now()));
+        });
+      } else {
+        const existingIds = new Set(currentList.map((c) => c.id));
+        const toAdd = normalized.filter((c) => !existingIds.has(c.id));
+        if (toAdd.length === 0) return;
+        setState((prev) => ({
+          ...prev,
+          seededProductCategories: true,
+          productCategories: [...(prev.productCategories || []), ...toAdd],
+        }));
+        toAdd.forEach((c, idx) => {
+          onRecordUpsert?.(
+            toGenericRecordForProductCategory(c, currentList.length + idx, Date.now())
+          );
+        });
+      }
+    },
+    [onRecordDelete, onRecordUpsert]
   );
 
   // =========================================================================
@@ -684,12 +840,20 @@ export function useShopGenericTable({
   // =========================================================================
 
   const allGenericRecords = useMemo<ShopGenericRecord[]>(() => {
+    const prodCats = state.productCategories || [];
     return [
       ...state.expenseCategories.map((c) => toGenericRecordForCategory(c)),
+      ...prodCats.map((c, idx) => toGenericRecordForProductCategory(c, idx)),
       ...state.todos.map((item) => toGenericRecordForTodo(item, state.todoDateKey)),
       ...state.contacts.map((c) => toGenericRecordForContact(c)),
     ];
-  }, [state.expenseCategories, state.todos, state.contacts, state.todoDateKey]);
+  }, [
+    state.expenseCategories,
+    state.productCategories,
+    state.todos,
+    state.contacts,
+    state.todoDateKey,
+  ]);
 
   const mergeRemoteGenericRecords = useCallback((remoteRecords: ShopGenericRecord[]) => {
     if (!remoteRecords || remoteRecords.length === 0) return;
@@ -698,6 +862,11 @@ export function useShopGenericTable({
     setState((prev) => {
       const catMap = new Map<string, ExpenseCategory>();
       for (const c of prev.expenseCategories) catMap.set(c.id, c);
+
+      const prodCatMap = new Map<string, ProductCategory & { sortOrder?: number }>();
+      (prev.productCategories || []).forEach((c, idx) => {
+        prodCatMap.set(c.id, { ...c, sortOrder: idx });
+      });
 
       const todoMap = new Map<string, DailyTodoItem>();
       const baseTodos =
@@ -708,6 +877,7 @@ export function useShopGenericTable({
       for (const c of prev.contacts) contactMap.set(c.id, c);
 
       let hadCats = false;
+      let hadProdCats = false;
       let hadTodos = false;
 
       for (const rec of remoteRecords) {
@@ -731,6 +901,20 @@ export function useShopGenericTable({
           if (!existing || (incoming.updatedAt || 0) >= (existing.updatedAt || 0)) {
             catMap.set(rec.id, incoming);
           }
+        } else if (rec.kind === 'product_category') {
+          const nameTa = typeof d.nameTa === 'string' ? d.nameTa.trim().slice(0, 80) : '';
+          const nameEn = typeof d.nameEn === 'string' ? d.nameEn.trim().slice(0, 80) : '';
+          if (!nameTa && !nameEn) continue;
+          hadProdCats = true;
+          prodCatMap.set(rec.id, {
+            id: rec.id,
+            nameTa: nameTa || nameEn,
+            nameEn: nameEn || nameTa,
+            sortOrder:
+              typeof d.sortOrder === 'number' && Number.isFinite(d.sortOrder)
+                ? d.sortOrder
+                : prodCatMap.size,
+          });
         } else if (rec.kind === 'todo') {
           const text = typeof d.text === 'string' ? d.text.trim().slice(0, 100) : '';
           if (!text) continue;
@@ -779,10 +963,14 @@ export function useShopGenericTable({
         ...prev,
         todoDateKey: today,
         seededCategories: prev.seededCategories || hadCats,
+        seededProductCategories: prev.seededProductCategories || hadProdCats,
         seededTodos: prev.seededTodos || hadTodos,
         expenseCategories: Array.from(catMap.values()).sort(
           (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
         ),
+        productCategories: Array.from(prodCatMap.values())
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+          .map(({ id, nameTa, nameEn }) => ({ id, nameTa, nameEn })),
         todos: Array.from(todoMap.values()),
         contacts: Array.from(contactMap.values()),
       };
@@ -913,6 +1101,12 @@ export function useShopGenericTable({
     updateExpenseCategory,
     deleteExpenseCategory,
     applyPresetExpenseCategories,
+    // Product / Bill categories
+    productCategories: state.productCategories || [],
+    addProductCategory,
+    updateProductCategory,
+    deleteProductCategory,
+    applyPresetProductCategories,
     // Todos
     todoDateKey: state.todoDateKey,
     todoItems: state.todos,

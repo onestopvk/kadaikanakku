@@ -940,6 +940,10 @@ export default function App() {
                 onAddProduct={store.addProduct}
                 onUpdateProduct={store.updateProduct}
                 onDeleteProduct={store.deleteProduct}
+                onAddProductCategory={store.addProductCategory}
+                onUpdateProductCategory={store.updateProductCategory}
+                onDeleteProductCategory={store.deleteProductCategory}
+                onResetProductCategories={store.resetProductCategoriesToPreset}
                 onAddExpenseCategory={store.addExpenseCategory}
                 onUpdateExpenseCategory={store.updateExpenseCategory}
                 onDeleteExpenseCategory={store.deleteExpenseCategory}
@@ -1172,6 +1176,10 @@ export default function App() {
             setActiveTab('shop_admin');
           }}
           onOpenDailyTodo={() => setDailyTodoOpen(true)}
+          onChangeSimpleMode={(enabled) => {
+            setSimpleMode(enabled);
+            showToast(enabled ? t.simpleModeEnabledToast : t.simpleModeDisabledToast);
+          }}
           onToggleLang={store.toggleLang}
           onLogout={() => void auth.logout()}
         />

@@ -7,6 +7,7 @@ import {
   Package,
   Phone,
   Sliders,
+  Sparkles,
   Tag,
   User,
   Users,
@@ -48,6 +49,7 @@ interface MoreHubSheetProps {
   onNavigateTab: (tab: AppTab) => void;
   onNavigateAdminSection: (section: AdminSection) => void;
   onOpenDailyTodo: () => void;
+  onChangeSimpleMode: (enabled: boolean) => void;
   onToggleLang: () => void;
   onLogout: () => void;
 }
@@ -76,6 +78,7 @@ export function MoreHubSheet({
   onNavigateTab,
   onNavigateAdminSection,
   onOpenDailyTodo,
+  onChangeSimpleMode,
   onToggleLang,
   onLogout,
 }: MoreHubSheetProps) {
@@ -321,24 +324,57 @@ export function MoreHubSheet({
           </div>
         )}
 
-        {/* Language */}
+        {/* Preferences: Simple Mode & Language */}
         <div className="space-y-2">
-          <SectionHeader title={ta ? 'மொழி' : 'Language'} />
-          <SurfaceCard className="p-3 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-              <Languages className="w-4 h-4" />
-            </div>
-            <SegmentedControl<Language>
-              size="sm"
-              value={lang}
-              onChange={(next) => {
-                if (next !== lang) onToggleLang();
-              }}
-              options={[
-                { value: 'ta', label: 'தமிழ்' },
-                { value: 'en', label: 'English' },
-              ]}
+          <SectionHeader title={ta ? 'விருப்பங்கள்' : 'Preferences'} />
+          <SurfaceCard padded={false} className="divide-y divide-slate-100">
+            <ListRow
+              icon={<Sparkles className="w-5 h-5" />}
+              iconTone={simpleMode ? 'brand' : 'neutral'}
+              title={t.simpleModeTitle}
+              subtitle={
+                simpleMode
+                  ? ta
+                    ? 'இயக்கப்பட்டுள்ளது — வரவு / செலவு மட்டும்'
+                    : 'ON — Simple Income & Expense view'
+                  : ta
+                  ? 'முடக்கப்பட்டுள்ளது — முழு பில்லிங் வசதி'
+                  : 'OFF — Full Billing & Menu mode'
+              }
+              onClick={() => onChangeSimpleMode(!simpleMode)}
+              trailing={
+                <span
+                  role="switch"
+                  aria-checked={simpleMode}
+                  aria-label={t.simpleModeTitle}
+                  className={`relative inline-flex h-7 w-12 items-center rounded-full shrink-0 transition-colors ${
+                    simpleMode ? 'bg-[#0D6E52]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                      simpleMode ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
+              }
             />
+            <div className="p-3 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <Languages className="w-4 h-4" />
+              </div>
+              <SegmentedControl<Language>
+                size="sm"
+                value={lang}
+                onChange={(next) => {
+                  if (next !== lang) onToggleLang();
+                }}
+                options={[
+                  { value: 'ta', label: 'தமிழ்' },
+                  { value: 'en', label: 'English' },
+                ]}
+              />
+            </div>
           </SurfaceCard>
         </div>
 
